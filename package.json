@@ -23,7 +23,7 @@
     "@nextcloud/initial-state": "^3.0.0",
     "@nextcloud/l10n": "^3.4.0",
     "@nextcloud/router": "^3.2.0",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "vue": "^3.5.47"
   },
   "devDependencies": {
@@ -31,18 +31,18 @@
     "@nextcloud/browserslist-config": "^3.1.2",
     "@nextcloud/eslint-config": "^9.0.1",
     "@nextcloud/vite-config": "^2.5.4",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vitest/coverage-v8": "^5.1.2",
     "@vue/compiler-sfc": "^3.5.0",
     "@vue/test-utils": "^2.6.0",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "happy-dom": "^21.0.4",
-    "sass": "^1.108.2",
+    "sass": "^1.109.0",
     "typescript": "^6.0.3",
     "vite": "^7.3.8",
     "vitest": "^5.0.1",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.1"
   },
   "browserslist": [
     "extends @nextcloud/browserslist-config"
