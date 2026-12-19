@@ -140,8 +140,8 @@ jobs:
               '',
               "A fresh Nextcloud boots in your browser with this branch's " +
                 '`exelearning` app installed and enabled (log in as `admin` / `admin`). ' +
-                'Two sample `.elpx` are seeded under `exelearning-samples/` in Files — ' +
-                'click one to open the viewer.',
+                'Check file actions with the samples under `exelearning-samples/`. ' +
+                'Interactive preview requires a Nextcloud server because opaque frames bypass the virtual server.',
               '',
               `eXeLearning editor: \`${editor}\` (editing requires a compatible isolated preview).`,
             ].join('\n');

@@ -43,6 +43,9 @@ if (!interface_exists('OCP\\AppFramework\\Bootstrap\\IBootstrap', false)) {
 		}
 	');
 }
+if (!interface_exists('OCP\\IConfig', false)) {
+	eval('namespace OCP; interface IConfig { public function getSystemValueBool(string $key, bool $default = false): bool; }');
+}
 if (!interface_exists('OCP\\IRequest', false)) {
 	eval('
 		namespace OCP;

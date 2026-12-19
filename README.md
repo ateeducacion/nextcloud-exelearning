@@ -20,9 +20,10 @@ the badge at the top of this README and you'll get a fresh Nextcloud with:
 * The `exelearning` app installed and enabled.
 * The Files app open, logged in as `admin` / `admin`.
 
-Upload an `.elpx` package in Files and click it to open the viewer. Nothing is
-installed locally; everything runs in the browser and is discarded when you
-close the tab.
+Use Playground to check file associations, thumbnails and menus. For
+**interactive preview**, use the [Docker quick start](#quick-start-with-docker)
+or another Nextcloud server. Playground's virtual server cannot serve a
+course in an opaque iframe. The demo shows a notice before issuing any read URL.
 
 The instance is provisioned from [`blueprint.json`](blueprint.json), which
 installs the app with the playground's `installApp` step from a built

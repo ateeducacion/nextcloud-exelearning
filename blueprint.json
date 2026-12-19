@@ -3,7 +3,7 @@
   "meta": {
     "title": "nextcloud-exelearning Playground",
     "author": "eXeLearning",
-    "description": "A fresh Nextcloud in the browser with the eXeLearning app installed, ready to preview .elpx packages in Files. Editing needs a compatible editor."
+    "description": "Explore sample .elpx files and eXeLearning actions in Nextcloud Files. Interactive preview requires a Nextcloud server."
   },
   "landingPage": "/index.php/apps/files/",
   "siteOptions": {
@@ -17,6 +17,7 @@
     "email": "admin@example.com"
   },
   "steps": [
+    { "step": "setConfig", "key": "exelearning.playground", "value": true, "type": "bool" },
     { "step": "disableApp", "app": "firstrunwizard" },
     { "step": "setConfig", "app": "core", "key": "whatsNewEnabled", "value": "no" },
     {

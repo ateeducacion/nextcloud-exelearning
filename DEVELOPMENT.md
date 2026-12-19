@@ -233,6 +233,10 @@ editor's bytes and never parses `content.xml`.
 ## Known limitations
 
 - Reload the view after the grant expires or the file changes.
+- The demo blueprint sets `exelearning.playground`. Chromium sends opaque
+  frame navigations past the virtual server to GitHub Pages. The demo
+  therefore withholds content grants and explains how to use a real server.
+  Keep both sandboxes in place when retesting future Playground versions.
 - A ZIP on nonlocal storage may need a temporary local copy for each request.
   Stored media supports efficient seeking where PHP exposes a seekable stream.
   Deflated entries may require reading and discarding the preceding bytes.

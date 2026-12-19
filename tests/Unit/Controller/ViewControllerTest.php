@@ -16,6 +16,7 @@ use OCP\AppFramework\Services\IInitialState;
 use OCP\Files\File;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
+use OCP\IConfig;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
@@ -30,6 +31,7 @@ final class ViewControllerTest extends TestCase {
 	private EditorAssetService $editor;
 	private ZipEntryService $entries;
 	private ViewerGrant $grants;
+	private IConfig $config;
 
 	protected function setUp(): void {
 		Util::reset();
@@ -39,6 +41,7 @@ final class ViewControllerTest extends TestCase {
 		$this->editor = $this->createMock(EditorAssetService::class);
 		$this->entries = $this->createMock(ZipEntryService::class);
 		$this->grants = $this->createMock(ViewerGrant::class);
+		$this->config = $this->createMock(IConfig::class);
 		$this->controller = new ViewController(
 			'exelearning',
 			$this->createMock(IRequest::class),
@@ -48,7 +51,19 @@ final class ViewControllerTest extends TestCase {
 			$this->editor,
 			$this->entries,
 			$this->grants,
+			$this->config,
 		);
+	}
+
+	public function testPlaygroundDoesNotSendAReadGrantToTheStaticHost(): void {
+		$this->authenticate();
+		$this->config->expects(self::once())->method('getSystemValueBool')->with('exelearning.playground')->willReturn(true);
+		$this->packages->method('getForUserById')->willReturn($this->packageFile());
+		$this->entries->method('viewerEntry')->willReturn('index.html');
+		$this->grants->expects(self::never())->method('issue');
+		$this->assertPageStateAndPolicy($this->controller->index(42), 'preview');
+		self::assertSame('playground', $this->initialState->states['file']['entry']);
+		self::assertNull($this->initialState->states['file']['grant']);
 	}
 
 	public function testReadOnlyFileNeverEntersEditorOrGrantsLegacyContent(): void {
@@ -184,7 +199,7 @@ final class ViewControllerTest extends TestCase {
 		self::assertSame([], $policy->workerSrc);
 		self::assertSame([], $policy->scriptDomains);
 		self::assertSame([], $policy->connectDomains);
-		self::assertSame(PackageResponse::PLAYER_ORIGINS, $policy->frameDomains);
+		self::assertSame(["'self'", ...PackageResponse::PLAYER_ORIGINS], $policy->frameDomains);
 	}
 }
 

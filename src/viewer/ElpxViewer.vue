@@ -27,6 +27,9 @@
 					{{ t('exelearning', 'Open and save the original file in a compatible eXeLearning editor to migrate it.') }}
 				</p>
 			</div>
+			<ViewerError v-else-if="entry === 'playground'"
+				:title="t('exelearning', 'Interactive preview needs a Nextcloud server')"
+				:message="t('exelearning', 'Nextcloud Playground runs in your browser and cannot serve this resource inside an isolated frame. Open the file on a Nextcloud server with the eXeLearning app to play it.')" />
 			<ViewerError v-else
 				:title="t('exelearning', 'This eXeLearning package cannot be opened.')"
 				:message="t('exelearning', 'Check that the archive contains a valid index.html or index.htm and fits the size limits.')" />

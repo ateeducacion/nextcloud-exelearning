@@ -20,6 +20,7 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
+use OCP\IConfig;
 use OCP\IRequest;
 use OCP\IUserSession;
 use OCP\Util;
@@ -44,6 +45,7 @@ class ViewController extends Controller {
 		private readonly EditorAssetService $editorAssets,
 		private readonly ZipEntryService $entries,
 		private readonly ViewerGrant $grants,
+		private readonly IConfig $config,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -71,10 +73,18 @@ class ViewController extends Controller {
 			}
 		}
 
+		$grant = null;
 		$editing = $mode === 'editor' && $file?->isUpdateable() && $this->editorAssets->isAvailable();
 		if ($file !== null) {
 			$entry = $editing ? null : $this->entries->viewerEntry($file);
-			$grant = $entry !== null && $entry !== 'legacy' ? $this->grants->issue($file, $user->getUID()) : null;
+			// An opaque frame bypasses Playground's virtual server and would send the grant to its static host.
+			if ($entry === 'index.html' || $entry === 'index.htm') {
+				if ($this->config->getSystemValueBool('exelearning.playground')) {
+					$entry = 'playground';
+				} else {
+					$grant = $this->grants->issue($file, $user->getUID());
+				}
+			}
 			$this->initialState->provideInitialState('file', [
 				'id' => $file->getId(),
 				'name' => $file->getName(),
@@ -88,7 +98,7 @@ class ViewController extends Controller {
 		}
 		$this->initialState->provideInitialState('initialMode', $editing ? 'editor' : 'preview');
 
-		if (!$editing && isset($grant)) {
+		if ($grant !== null) {
 			Util::addScript(Application::APP_ID, 'exe_external_media/exe-external-media-host.min');
 		}
 		Util::addScript(Application::APP_ID, 'exelearning-view');
@@ -96,6 +106,8 @@ class ViewController extends Controller {
 		$response = new TemplateResponse(Application::APP_ID, 'view', [], TemplateResponse::RENDER_AS_USER);
 		$response->addHeader('Cache-Control', 'private, no-store');
 		$csp = new ContentSecurityPolicy();
+		// A custom frame-src list replaces Nextcloud's default for local frames.
+		$csp->addAllowedFrameDomain("'self'");
 		foreach (PackageResponse::PLAYER_ORIGINS as $origin) {
 			$csp->addAllowedFrameDomain($origin);
 		}

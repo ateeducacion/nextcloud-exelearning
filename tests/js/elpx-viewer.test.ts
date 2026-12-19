@@ -44,6 +44,14 @@ describe('ElpxViewer', () => {
 		expect(detach).not.toHaveBeenCalled()
 	})
 
+	it('explains the Playground limit without opening a frame', () => {
+		const viewer = mount(ElpxViewer, { props: { ...props, entry: 'playground', grant: null } })
+		expect(viewer.get('[role="alert"]').text()).toContain('Nextcloud Playground')
+		expect(viewer.find('iframe').exists()).toBe(false)
+		expect(attach).not.toHaveBeenCalled()
+		viewer.unmount()
+	})
+
 	it('offers migration only for a writable legacy file with the editor available', async () => {
 		const viewer = mount(ElpxViewer, { props: { ...props, entry: 'legacy', grant: null } })
 		expect(viewer.find('iframe').exists()).toBe(false)
