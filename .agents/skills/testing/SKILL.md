@@ -53,15 +53,12 @@ needs to change, say why in the PR.
 
 ## What to test, concretely
 
-The pure modules are the ones worth heavy coverage, and they already have tests:
-`asset-map`, `files-mime`, `iframe-renderer`, `package-validator`, `paths`,
-`zip-reader` on the TS side; `ZipEntryService` and the app constants on the PHP
-side.
-
-**Entry-path normalization deserves paired tests.** There are three
-implementations and they do not currently agree — see the `elpx-package-safety`
-skill. Any case you reason about should become a test on both sides, or the
-divergence stays invisible.
+Use `tests/fixtures/entry-path-vectors.json` to exercise the canonical path
+rule in `ZipEntryServiceTest`. Cover grants, permission changes, ranges,
+conditional responses and the HTTP sandbox in PHP. In Vitest cover Files
+registration, the viewer sandbox, media lifecycle and the editor bridge.
+Exercise real file storage and browser navigation with the
+[viewer checklist](../../../DEVELOPMENT.md#verifying-the-viewer-works).
 
 ## Before claiming success
 

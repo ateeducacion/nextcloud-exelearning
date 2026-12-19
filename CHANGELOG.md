@@ -13,23 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `stable35` cells on PHP 8.3 and 8.4 (NC 35 requires PHP 8.3+), and the
   informational PHP 8.5 cell moves to `stable35`. `make ci-matrix` includes 35.
 
+### Changed
+
+- The Files viewer streams ZIP entries and video ranges on demand. Author and
+  theme scripts run inside an opaque frame, including on direct HTML access.
+  Read links expire after one hour and stop working when the file changes or
+  read access is revoked.
+- The shared player opens supported videos in place. The editor handles its
+  own local and detached previews. Editing and creation require write access
+  and a compatible editor. Older editors leave the viewer available.
+
 ### Fixed
 
-- The embedded editor registers its preview Service Worker again, so the
-  preview panel's Fullscreen button can open the preview in a new tab. The
-  bootstrap used to stub `navigator.serviceWorker.register`; it now lets only
-  `preview-sw.js` through and still rejects the editor's offline PWA worker
-  (ADR-165-01). Fullscreen opens the right path only with an editor build that
-  includes exelearning/exelearning#2771.
-- The preview no longer answers "Session not registered. Reload the package."
-  after the tab has been idle. Browsers stop idle Service Workers and drop
-  their memory; the worker now asks the open page to register the package
-  again and holds the request until it does.
-- Interactive video iDevices and embedded videos load again in the preview.
-  The package Content-Security-Policy now allows externally hosted images,
-  media and embeds over https, and scripts from the players and export helpers
-  eXeLearning's own iDevices use (YouTube, Vimeo, EducaMadrid Mediateca,
-  jsDelivr). The same policy applies to the server-side asset fallback.
+- Distribution archives preserve nested editor dependencies, including the
+  external media player, formula editor and SCORM files.
 - Unit tests no longer depend on whether `js/editor/` happens to exist. The
   editor lookup moved behind an injectable `EditorAssetService`, so the suite
   passes identically with and without the bundle. `EditorControllerTest` also

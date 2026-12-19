@@ -10,15 +10,9 @@
 # Mirror any addition you make here in `.gitattributes` so that
 # `git archive` exports stay aligned.
 
-# --- Frontend sources -------------------------------------------------
-# All TypeScript / Vue under src/ is compiled into js/ at build time
-# and not needed at runtime, EXCEPT src/sw/ which `SwController.php`
-# reads to serve /apps/exelearning/sw.js. Whitelist that subtree
-# before excluding the rest of src/.
-+ src/
-+ src/sw/
-+ src/sw/**
-- src/**
+# Frontend sources are compiled. Keep the two runtime bundles and manifest in js/.
+/src
+js/exe_external_media/verify.mjs
 
 # --- Version control & developer metadata --------------------------------
 .git
@@ -38,7 +32,7 @@
 # Nextcloud generates the PSR-4 autoloader from appinfo at install time,
 # so the app's own composer vendor/ tree is not needed at runtime.
 node_modules
-vendor
+/vendor
 
 # --- Build configuration & tooling --------------------------------------
 package.json
@@ -73,16 +67,16 @@ coverage
 # bundled eXeLearning editor ships its themes/content as
 # `js/editor/bundles/*.zip` (needed for the editor's Save/export), and an
 # unanchored `*.zip` would strip them from the package, breaking Save.
-build
-dist
-release
+/build
+/dist
+/release
 /*.tar.gz
 /*.zip
 
 # --- eXeLearning editor source clone ------------------------------------
 # The built editor (downloaded or compiled) lives under js/editor/ and is
 # bundled separately; the upstream source clone is never shipped.
-exelearning
+/exelearning
 .editor-version
 
 # --- Project documentation (kept in the repo only) ----------------------

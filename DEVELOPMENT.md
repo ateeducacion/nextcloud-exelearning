@@ -27,51 +27,43 @@ ln -s "$(pwd)" /path/to/nextcloud/apps/exelearning
 sudo -E -u www-data php /path/to/nextcloud/occ app:enable exelearning
 ```
 
-The Service Worker requires `https://` or a `localhost` origin. A plain
-`http://` deployment over the LAN will fail to register the worker and the
-viewer will show "Service Workers are not available in this browser
-context."
+Use HTTPS in production and install the PHP ZIP extension. An editor is
+optional. Replace the old app directory on upgrade to avoid mixing builds.
 
 ## Running tests
 
-The repository ships pure tests that do not need a running Nextcloud
-instance.
-
 ```sh
-# JavaScript / TypeScript
-npm install
-npm run typecheck    # vue-tsc
-npm test             # vitest — 46 cases covering paths, MIME, validator,
-                     #          zip-reader, files MIME helpers
+npm run typecheck
+npm run lint
+npm run test:coverage
+vendor/bin/phpunit --configuration tests/phpunit.xml
+make verify-player architecture-check architecture-test
 ```
 
-```sh
-# PHP — minimal unit tests without composer.
-#       Uses tests/bootstrap-standalone.php which stubs the OCP base classes
-#       so the tests can run in any PHP 8.1+ environment.
-php /tmp/phpunit.phar \
-    --no-coverage --no-configuration \
-    --bootstrap=tests/bootstrap-standalone.php \
-    tests/Unit
-```
-
-With a real composer install (`composer install`) you can run the same
-suite via `vendor/bin/phpunit --configuration tests/phpunit.xml`.
+Vitest and PHPUnit run without a Nextcloud server. Use a disposable Nextcloud
+installation to verify routing, the Files actions and real storage permissions.
 
 ## Verifying the viewer works
 
-After opening a `.elpx` you should see, in the browser DevTools:
-
-- **Network** — a `GET /apps/exelearning/package/by-file-id/{id}` request
-  that returns `application/vnd.exelearning.elpx`.
-- **Application → Service Workers** — a worker registered against this
-  origin with scope `/apps/exelearning/runtime/`.
-- **Network (with "Other" filter on)** — requests to
-  `/apps/exelearning/runtime/{sessionId}/index.html` and to relative assets
-  beneath that path, all served by the Service Worker (the size column
-  shows "(ServiceWorker)").
-- A sandboxed `<iframe>` in the Viewer modal whose `src` matches the
-  runtime URL.
+1. Upload `tests/fixtures/propiedades.elpx` and the
+   [Signal Studio fixture](https://github.com/ateeducacion/elpx-test-corpus/blob/fd5ac008db858b8ebf141086d8bd9f0b4149a272/corpus/valid/preview-isolation.elpx).
+   Open each from Files. The Network panel should show `/content/…/index.html`
+   and relative assets. The viewer should never fetch `/package/by-file-id/…`.
+2. Select the content frame in DevTools. `self.origin` should be `"null"`.
+   Check the same result when opening its HTML URL directly. Keep the URL
+   private. Check that the theme and author indicators light up in Signal
+   Studio, answer the quiz and open Streaming. Activate YouTube and press
+   Play if prompted. The video should occupy its original slot.
+3. Seek near the end of a large MP4. Check for HTTP 206 and a matching
+   `Content-Range`. A read-only share should show the preview even with
+   `mode=editor`. Revoke the share and confirm the old content URL returns 404.
+4. With a matching editor, open Edit, preview a secondary page, then open
+   the preview in a new tab. Check the same page, a null opener and an opaque
+   content frame. Save a working copy, reopen it and confirm the previous
+   revision's content URL returns 404.
+5. Remove the editor or use a clean install with an older one. Check that Files
+   still opens the viewer, creation and editing are hidden and the editor
+   iframe endpoint returns 404.
 
 ## MIME mapping
 
@@ -144,30 +136,32 @@ The dev stack (`make up`) does this automatically — see the
 
 ## Viewer integration
 
-The app registers a Viewer handler from `src/main.ts`, which is loaded as a
-Nextcloud init script (`\OCP\Util::addInitScript`) so the handler is
-available before the Viewer probes for MIME associations. The handler
-component lives at `src/viewer/ElpxViewer.vue` and orchestrates:
+The Files action opens `/apps/exelearning/view`. `ViewController` resolves the
+user's file and `ZipEntryService` validates its directory. A valid root page
+gets a read grant. `ElpxViewer.vue` builds the content URL with Nextcloud's
+router and attaches the shared external media host for the frame's lifetime.
 
-```text
-ElpxViewer.vue
-   ↓
-elpx/elpx-loader.ts          → GET /apps/exelearning/package/by-file-id/{id}
-   ↓
-elpx/zip-reader.ts (fflate)  → in-memory ZIP extraction with size/entry limits
-   ↓
-elpx/package-validator.ts    → require index.html
-   ↓
-elpx/viewer-session.ts       → session id + per-entry map
-   ↓
-elpx/service-worker-client.ts → POST session into src/sw/exelearning-sw.js
-   ↓
-elpx/iframe-renderer.ts      → sandboxed iframe at
-                               /apps/exelearning/runtime/{session}/index.html
+`AssetController` resolves each request through `ViewerGrant` and reads the
+exact entry from `PackageArchive`. `PackageResponse` injects the media child
+into the first 8 KiB of HTML on the wire and uses `AssetResponse::plan` for
+GET, HEAD, conditional reads and byte ranges. Streaming keeps the archive
+open until the last chunk. Only the editor downloads the original project.
+
+### Updating shared code
+
+The PHP runtime and its license are embedded from
+[exelearning-content-delivery](https://github.com/ateeducacion/exelearning-content-delivery/tree/bbf35dbbeb66c4834ebbae8dcf414d0d56bfbe1f).
+With that revision checked out next to this app, verify the copy with
+
+```sh
+php ../exelearning-content-delivery/tools/embed.php ExeLearningNextcloud lib/ContentDelivery --check
 ```
 
-The Service Worker is scoped to `/apps/exelearning/runtime/` and never
-intercepts other Nextcloud routes.
+Omit `--check` only to refresh the copy. Update the source revision above.
+Copy the host, child, manifest and `verify.mjs` together from the
+[reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/ce20cc1b4971268688ad2d3497992ccd71318d07/public/app/common/exe_external_media/dist).
+Update the independently reviewed build hash in `Makefile` and run
+`make verify-player`. Keep the wrapper and editor on the same build.
 
 ## Thumbnails
 
@@ -187,55 +181,65 @@ for the admin steps that wire it up.
 
 ## Optional editor support
 
-Release packages already bundle the static eXeLearning editor. A source
-checkout does not (`js/editor/` is never committed); to enable the "Edit with
-eXeLearning" action there:
+A source checkout works without `js/editor/`. To enable editing, use a trusted
+static editor with `app/preview.html` and the matching external media build.
+For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ateeducacion/exelearning/pull/55)
+with the pinned player, run
 
 ```sh
-make download-editor                     # prebuilt release zip
-# or
-make build-editor                        # clones source and builds it
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=ce20cc1b4
+make check-editor
 ```
 
-The editor is dropped into `js/editor/`. Reload the page; the action will
-appear in the Files row menu.
+`make download-editor` without overrides uses the latest upstream release.
+`make build-editor` builds the editor from source. Keep `js/editor/` out of Git.
+The app checks the entry page, preview shell, media manifest and both player
+files. Old editors including `v4.0.6` leave the installation in view-only mode.
+A read-only file always opens in preview mode. The server independently checks
+write permission and the revision on save.
 
-Save flow:
+`make package` and `make package-zip` can build viewer-only packages from a
+checkout without `js/editor/`. Both reject incompatible bundles, including
+those supplied by a release workflow. Wait for a compatible upstream editor
+before shipping a full release. On Apache, keep the generated `.htaccess`.
+On other servers deny direct access to `js/editor/` and `js/editor/index.html`
+while allowing assets and `app/preview.html`. The authenticated iframe route
+prepares the editor HTML.
 
-1. The editor iframe posts `SAVE_FILE` with the new bytes.
-2. `EditorEmbed.vue` POSTs them to `/apps/exelearning/editor/save` with the
-   open-file `If-Match` ETag. The Save button and Ctrl/Cmd+S inside the
-   editor both go through this path.
-3. The PHP controller refuses the write if the file changed on disk
-   (`HTTP 412`).
+The trusted editor exchanges messages only with its parent at the application
+origin. Authoring previews use the editor's local transport, including when
+detached. `EditorEmbed.vue` posts the exported bytes to `/editor/save` with
+`If-Match`. A concurrent change returns HTTP 412. The app preserves the
+editor's bytes and never parses `content.xml`.
 
 ## Security model
 
-- `.elpx` HTML never runs in the parent Nextcloud window.
-- The iframe uses
-  `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-popups-to-escape-sandbox"`.
-- The server-side asset fallback refuses top-level navigations
-  (`Sec-Fetch-Dest: document`), so package HTML only renders framed.
-- The Service Worker only intercepts URLs under
-  `/apps/exelearning/runtime/`.
-- All ZIP paths are normalized; `..`, absolute paths and NUL-tainted entries
-  are rejected.
-- Decompressed packages are bounded by:
-  - `maxPackageSizeMb` = 250 MB compressed
-  - `maxUncompressedSizeMb` = 500 MB
-  - `maxZipEntries` = 5000
-- The backend re-checks user, file existence, read permission, MIME, and
-  size before serving any bytes.
-- `content.xml` is never parsed by this app.
+- The iframe and the HTTP sandbox on HTML allow scripts, forms and downloads
+  without `allow-same-origin`. The CSP blocks form submissions and objects.
+  Non-HTML responses carry a script-free sandbox even when opened directly.
+- A signed-in user must have read access to open the view. A frame cannot
+  depend on cookies. Its encrypted bearer URL delegates read access to one
+  user, file ID and ETag for up to 60 minutes. Every request rechecks expiry,
+  the account, file visibility, permissions, size and revision. Only the
+  authenticated editor can save. Public-link viewing is outside this flow.
+- Anyone with the content URL can read entries in that revision, even after
+  logout, until expiry or revocation. Protect access logs, redact the grant
+  in diagnostics and use HTTPS. The app sets `no-referrer` and `no-store`.
+  Author code can still send resource data or its own URL to external sites.
+- The package limit is 250 MiB compressed, 500 MiB declared uncompressed
+  and 5,000 ZIP entries. Duplicate or noncanonical paths are rejected before
+  issuing a grant. The app never extracts an entry to an author-selected path.
 
 ## Known limitations
 
-- Public-share preview only works when the share grants read access.
-  Anonymous viewing of `.elpx` over a public link beyond Nextcloud's normal
-  share rules is not implemented.
-- The Service Worker requires an HTTPS or `localhost` origin.
-- Browsers without `DecompressionStream` and `crypto.randomUUID` are not
-  supported (modern evergreen browsers only).
+- Reload the view after the grant expires or the file changes.
+- A ZIP on nonlocal storage may need a temporary local copy for each request.
+  Stored media supports efficient seeking where PHP exposes a seekable stream.
+  Deflated entries may require reading and discarding the preceding bytes.
+  Memory stays bounded during delivery. Editing still loads the whole archive.
+- A legacy `.elp` without an exported page needs a compatible editor to migrate.
+  External media depends on provider availability and browser playback policy.
+  Activity storage in the isolated viewer is temporary.
 
 ## Troubleshooting
 
@@ -270,10 +274,10 @@ sudo -E -u www-data php occ config:system:set appstoreenabled --value=false --ty
 This app does not need the App Store to run — it is shipped through the
 filesystem — so disabling it is harmless.
 
-### "Service Workers are not available in this browser context"
+### Editing or creation is missing
 
-The viewer needs a secure context. Use `https://` or browse Nextcloud at
-`http://localhost`. Plain `http://` over a LAN address will fail.
+Check write access and run `make check-editor` against the installed bundle.
+After replacing a partial or older editor, reload Files.
 
 ### `.elpx` opens as a generic ZIP
 
@@ -288,17 +292,15 @@ Then hard-reload the Files page. The viewer also recognises `.elpx` by
 extension as a fallback, so existing uploads still open even before the
 MIME refresh — only the icon and the default action lookup change.
 
-### Viewer says "Session not registered"
+### A content request returns 404
 
-The Service Worker was unregistered or restarted between the page handing
-over the bytes and the iframe asking for them. Close and reopen the file
-in the Viewer; the bytes are re-extracted on every open.
+Reopen the file from Files. Check read permission and whether its revision
+changed. Proxies must preserve the grant and nested path segments.
 
 ### `exelearning-main.mjs` is missing
 
-`js/` is build output. Run `npm install && npm run build`. The Service
-Worker source lives at `src/sw/exelearning-sw.js` and is served by
-`SwController`, not built — it never disappears.
+Run `npm install && npm run build`. Preserve `js/exe_external_media/` when
+copying the compiled assets.
 
 ### Tests cannot find PHPUnit
 

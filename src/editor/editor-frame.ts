@@ -120,9 +120,7 @@ export class EditorFrame {
 		if (!target) {
 			throw new Error('The editor iframe is not available.')
 		}
-		// The iframe is same-origin; '*' is still safe and matches the
-		// upstream EmbeddingBridge examples.
-		target.postMessage(message, '*', transfer)
+		target.postMessage(message, window.location.origin, transfer)
 	}
 
 	private waitForType(type: string, timeoutMs: number): Promise<EditorMessage> {
@@ -171,7 +169,7 @@ export class EditorFrame {
 	}
 
 	private readonly handleMessage = (event: MessageEvent<unknown>): void => {
-		if (event.source !== this.iframe.contentWindow || !isEditorMessage(event.data)) {
+		if (event.origin !== window.location.origin || event.source !== this.iframe.contentWindow || !isEditorMessage(event.data)) {
 			return
 		}
 		for (const handler of this.handlers) {

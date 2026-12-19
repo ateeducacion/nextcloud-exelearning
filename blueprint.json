@@ -3,7 +3,7 @@
   "meta": {
     "title": "nextcloud-exelearning Playground",
     "author": "eXeLearning",
-    "description": "A fresh Nextcloud in the browser with the eXeLearning app installed, ready to preview and edit .elpx packages in Files."
+    "description": "A fresh Nextcloud in the browser with the eXeLearning app installed, ready to preview .elpx packages in Files. Editing needs a compatible editor."
   },
   "landingPage": "/index.php/apps/files/",
   "siteOptions": {

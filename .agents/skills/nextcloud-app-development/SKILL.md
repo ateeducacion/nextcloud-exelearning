@@ -1,7 +1,7 @@
 ---
 name: nextcloud-app-development
 description: "Use when touching lib/ or appinfo/ in this Nextcloud app: how the app bootstraps, where controllers/services/routes belong, dependency injection, the preview provider, what OCP surface is allowed, and the traps that only show up on a real Nextcloud."
-compatibility: "Nextcloud app framework, PHP 8.1+, namespace OCA\\ExeLearning. Unit tests run with no Nextcloud, no database and no web server."
+compatibility: "Nextcloud app framework, PHP 8.2+, namespace OCA\\ExeLearning. Unit tests run with no Nextcloud, no database and no web server."
 ---
 
 # Developing this Nextcloud app
@@ -24,8 +24,9 @@ lib/Preview/ElpxPreviewProvider.php
                          Nextcloud preview provider for .elpx
 ```
 
-Controllers today: `Asset`, `Editor`, `Package`, `Sw`, `Template`, `Thumbnail`,
-`View`. Services: `ElpxPackageService`, `PermissionService`, `ZipEntryService`.
+`ViewController` issues read grants only after checking the file and ZIP.
+`AssetController` resolves each grant through `ViewerGrant` and the user's
+folder before serving an entry through `PackageResponse`.
 
 Keep that split. A controller parses and validates the request, calls a service,
 and returns a response. Logic that could be unit-tested without HTTP belongs in a
@@ -77,15 +78,15 @@ in contexts where the user session may not be what you expect and where failures
 are silent — a provider that throws just yields no thumbnail. So:
 
 - Fail by returning null, not by throwing.
-- Do not assume a local file: `ZipEntryService` has a stream fallback that copies
+- Do not assume a local file: `PackageArchive` has a stream fallback that copies
   to a temp file for object storage and external mounts. Any new entry reader
   must keep that fallback, or the app breaks on exactly the installs that are
   hardest to debug.
-- Always `@unlink` temp files in a `finally`.
+- Delete temporary copies on error and after the response closes its streams.
 
 ## Strict types and namespace
 
-PHP 8.1+, `declare(strict_types=1)` in **every** file, namespace
+PHP 8.2+, `declare(strict_types=1)` in **every** file, namespace
 `OCA\ExeLearning`. English in code, identifiers, comments and documentation.
 
 ## Documentation

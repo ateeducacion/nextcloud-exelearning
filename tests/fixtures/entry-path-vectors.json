@@ -1,5 +1,5 @@
 {
-	"description": "Shared test vectors for the .elpx entry-path rule. Loaded verbatim by tests/js/paths.test.ts (the TypeScript helper and the Service Worker mirror) and by tests/Unit/Service/ZipEntryServiceTest.php (PHP). One file, three implementations: a divergence between them fails a test instead of shipping.",
+	"description": "Canonical ZIP entry-path cases for ZipEntryServiceTest and the viewer content route.",
 	"rule": "An entry path is accepted only when it is already canonical, and it is then returned unchanged. Rejected: the empty string, any NUL byte, any backslash, and any empty, '.' or '..' segment (which covers leading, doubled and trailing slashes). Nothing is ever rewritten.",
 	"adr": "docs/architecture/adr/ADR-96-01-validate-entry-paths-instead-of-rewriting-them.md",
 	"vectors": [

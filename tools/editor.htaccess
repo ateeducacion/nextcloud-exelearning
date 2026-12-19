@@ -1,0 +1,7 @@
+# The authenticated controller reads index.html and configures the editor.
+# Keep assets and the detached preview shell accessible under the app path.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(index\.html)?$ - [F,NC,L]
+    RewriteRule ^ - [END]
+</IfModule>

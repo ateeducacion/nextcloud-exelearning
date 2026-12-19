@@ -27,8 +27,7 @@ final class EditorControllerTest extends TestCase {
 	private EditorHtmlService $editorHtml;
 	private IURLGenerator $urlGenerator;
 	private EditorController $controller;
-	private string $editorIndexPath;
-	private string $editorDir;
+	private EditorAssetService $assets;
 
 	protected function setUp(): void {
 		$this->request = $this->createMock(IRequest::class);
@@ -39,12 +38,7 @@ final class EditorControllerTest extends TestCase {
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->urlGenerator->method('linkTo')->willReturn('/custom_apps/exelearning/');
 		$this->urlGenerator->method('linkToRoute')->willReturn('/apps/exelearning/editor/iframe');
-		// A private temp directory, never the repository's own js/editor/: the
-		// real bundle is present on any checkout where `make download-editor`
-		// has run, and writing to it made these tests both order-dependent and
-		// destructive if a case aborted before tearDown restored the file.
-		$this->editorDir = sys_get_temp_dir() . '/exelearning-editor-' . bin2hex(random_bytes(8));
-		$this->editorIndexPath = $this->editorDir . '/index.html';
+		$this->assets = $this->createMock(EditorAssetService::class);
 		$this->controller = new EditorController(
 			'exelearning',
 			$this->request,
@@ -53,13 +47,8 @@ final class EditorControllerTest extends TestCase {
 			$this->legacyMigration,
 			$this->editorHtml,
 			$this->urlGenerator,
-			new EditorAssetService($this->editorIndexPath),
+			$this->assets,
 		);
-	}
-
-	protected function tearDown(): void {
-		@unlink($this->editorIndexPath);
-		@rmdir($this->editorDir);
 	}
 
 	/**
@@ -90,7 +79,7 @@ final class EditorControllerTest extends TestCase {
 			$this->legacyMigration,
 			$this->editorHtml,
 			$urlGenerator,
-			new EditorAssetService($this->editorIndexPath),
+			$this->assets,
 		);
 
 		$response = $controller->index(...$args);
@@ -145,9 +134,17 @@ final class EditorControllerTest extends TestCase {
 		self::assertSame(Http::STATUS_NOT_FOUND, $this->controller->iframe()->getStatus());
 	}
 
+	public function testFailsIfEditorDisappearsBeforeItIsRead(): void {
+		$this->authenticate();
+		$this->assets->method('isAvailable')->willReturn(true);
+		$this->assets->method('readIndexHtml')->willReturn(null);
+		self::assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->controller->iframe()->getStatus());
+	}
+
 	public function testIframeDelegatesHtmlPreparationAndSetsSecurityHeaders(): void {
 		$this->authenticate();
-		$this->writeEditorIndex('<html><head></head><body>Editor</body></html>');
+		$this->assets->method('isAvailable')->willReturn(true);
+		$this->assets->method('readIndexHtml')->willReturn('<html><head></head><body>Editor</body></html>');
 		$this->editorHtml->expects(self::once())
 			->method('prepare')
 			->with(
@@ -163,7 +160,9 @@ final class EditorControllerTest extends TestCase {
 		self::assertSame('text/html; charset=utf-8', $response->getHeaders()['Content-Type']);
 		self::assertStringContainsString("frame-ancestors 'self'", $response->getHeaders()['Content-Security-Policy']);
 		self::assertSame('nosniff', $response->getHeaders()['X-Content-Type-Options']);
-		self::assertSame('private, no-cache', $response->getHeaders()['Cache-Control']);
+		self::assertStringContainsString('https://www.youtube-nocookie.com', $response->getHeaders()['Content-Security-Policy']);
+		self::assertSame('strict-origin', $response->getHeaders()['Referrer-Policy']);
+		self::assertSame('private, no-store', $response->getHeaders()['Cache-Control']);
 	}
 
 	private function authenticate(): IUser {
@@ -182,12 +181,5 @@ final class EditorControllerTest extends TestCase {
 		$file->method('getEtag')->willReturn('etag-1');
 		$file->method('isUpdateable')->willReturn($updateable);
 		return $file;
-	}
-
-	private function writeEditorIndex(string $html): void {
-		if (!is_dir($this->editorDir)) {
-			mkdir($this->editorDir, 0o777, true);
-		}
-		file_put_contents($this->editorIndexPath, $html);
 	}
 }

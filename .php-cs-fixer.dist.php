@@ -36,6 +36,8 @@ if (!class_exists(\Nextcloud\CodingStandard\Config::class)) {
 $config = new \Nextcloud\CodingStandard\Config();
 $config
 	->getFinder()
+	// Embedded byte-for-byte from exelearning-content-delivery.
+	->notPath('ContentDelivery/AssetResponse.php')
 	->notPath('build')
 	->notPath('dist')
 	->notPath('exelearning')

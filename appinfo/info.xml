@@ -18,9 +18,9 @@ The **eXeLearning app for Nextcloud** allows users to **view, edit and create eX
 ### Additional features
 
 - **File previews:** use the `screenshot.png` image included in resources to generate thumbnails in Nextcloud.
-- **Integrated editor:** the installation package includes the eXeLearning web editor. Installations from a source checkout must download it using `make download-editor`.
+- **Integrated editor:** editing and creation require a compatible eXeLearning editor and write permission. Viewing works independently.
 
-The app registers a **Files** action that opens `.elpx` packages in a full-page view. HTML pages, CSS, JavaScript and multimedia files are loaded through a scoped Service Worker and rendered inside a sandboxed iframe.
+The app registers a **Files** action that opens `.elpx` packages in a full-page view. The viewer loads pages and media on demand. Author and theme scripts run in a sandboxed frame with an opaque origin. Content can still contact external sites.
 ]]></description>
 
     <description lang="es"><![CDATA[
@@ -36,9 +36,9 @@ La aplicación **eXeLearning para Nextcloud** permite **visualizar, editar y cre
 ### Funcionalidades adicionales
 
 - **Vista previa:** utiliza la imagen `screenshot.png` incluida en los recursos para generar miniaturas en Nextcloud.
-- **Editor integrado:** el paquete de instalación incluye el editor web de eXeLearning. Las instalaciones desde el código fuente deben descargarlo mediante `make download-editor`.
+- **Editor integrado:** para editar y crear recursos se necesita un editor de eXeLearning compatible y permisos de escritura. El visor funciona de forma independiente.
 
-La aplicación añade una acción en **Archivos** que abre los paquetes `.elpx` en una vista a página completa. Las páginas HTML, el CSS, el JavaScript y los archivos multimedia se cargan mediante un Service Worker acotado y se muestran dentro de un iframe aislado (*sandbox*).
+La aplicación añade una acción en **Archivos** que abre los paquetes `.elpx` en una vista a página completa. El visor carga las páginas y los archivos multimedia a medida que se necesitan. Los scripts del autor y del tema se ejecutan en un marco aislado con origen opaco. El contenido puede comunicarse con otros sitios.
 ]]></description>
     <version>0.0.0-alpha</version>
     <licence>agpl</licence>

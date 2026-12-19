@@ -71,6 +71,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify the shared player against the reviewed build
+        run: make verify-player
+
       # Biome lints .ts/.js under src/. Vue single-file components stay
       # with ESLint (better Vue support); see biome.json for scope.
       - name: Biome lint
@@ -331,7 +334,6 @@ jobs:
           php occ app:enable exelearning
           php occ app:list --output=json \
             | jq -e '.enabled.exelearning != null'
-          # SwController serves the worker as a static asset; sanity-check
-          # that the file actually got staged into the app tree.
-          test -f apps/exelearning/src/sw/exelearning-sw.js \
-            || test -f custom_apps/exelearning/src/sw/exelearning-sw.js
+          # Check the shipped player, which must also work without the editor.
+          test -s apps/exelearning/js/exe_external_media/exe-external-media-child.min.js \
+            || test -s custom_apps/exelearning/js/exe_external_media/exe-external-media-child.min.js

@@ -12,7 +12,7 @@ function iframeWindow(): Window {
 
 /** Delivers a message to the page as if the editor iframe had posted it. */
 function fromEditor(data: unknown, source: Window | null = iframeWindow()): void {
-	window.dispatchEvent(new MessageEvent('message', { data, source }))
+	window.dispatchEvent(new MessageEvent('message', { data, source, origin: window.location.origin }))
 }
 
 /** Captures what the page posts into the editor iframe. */
@@ -47,6 +47,9 @@ describe('EditorFrame', () => {
 		vi.useFakeTimers()
 		const loading = frame.load()
 		fromEditor({ type: 'EXELEARNING_READY' }, window)
+		window.dispatchEvent(new MessageEvent('message', {
+			data: { type: 'EXELEARNING_READY' }, source: iframeWindow(), origin: 'null',
+		}))
 		vi.advanceTimersByTime(60_000)
 
 		await expect(loading).rejects.toThrow('Timed out waiting for EXELEARNING_READY')

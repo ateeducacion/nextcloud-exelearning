@@ -60,9 +60,9 @@
 		<div class="exelearning-view-page__body">
 			<ElpxViewer v-if="file && mode === 'preview'"
 				:key="'preview-' + file.id"
-				:fileid="file.id"
-				:filename="file.path || file.name"
-				:basename="file.name"
+				:entry="file.entry"
+				:grant="file.grant"
+				:filename="file.name"
 				:can-migrate="canEdit"
 				@migrate-in-editor="switchToEditor" />
 			<EditorEmbed v-else-if="file && mode === 'editor'"
@@ -88,7 +88,9 @@ import { translate as t } from '@nextcloud/l10n'
 import ElpxViewer from '../viewer/ElpxViewer.vue'
 import EditorEmbed from './EditorEmbed.vue'
 
-interface InitialFile {
+export interface InitialFile {
+	entry: string | null
+	grant: string | null
 	id: number
 	name: string
 	path: string

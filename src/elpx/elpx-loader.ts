@@ -1,6 +1,6 @@
 /**
  * Loads `.elpx` bytes for the current Nextcloud user. The backend
- * `PackageController` enforces permission and MIME checks; this module is
+ * `PackageController` enforces permission and size checks; this module is
  * just the HTTP client.
  */
 

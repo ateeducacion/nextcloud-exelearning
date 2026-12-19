@@ -7,6 +7,9 @@ namespace OCA\ExeLearning\Controller;
 use OCA\ExeLearning\AppInfo\Application;
 use OCA\ExeLearning\Service\EditorAssetService;
 use OCA\ExeLearning\Service\ElpxPackageService;
+use OCA\ExeLearning\Service\PackageResponse;
+use OCA\ExeLearning\Service\ViewerGrant;
+use OCA\ExeLearning\Service\ZipEntryService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -23,7 +26,7 @@ use OCP\Util;
 
 /**
  * Full-page preview of an `.elpx` package. Renders the package's internal
- * `index.html` inside a sandboxed iframe served by our Service Worker, with
+ * `index.html` inside an opaque iframe backed by a read grant for one revision, with
  * a thin toolbar that exposes a pencil "Edit" button for switching to the
  * eXeLearning editor.
  *
@@ -39,6 +42,8 @@ class ViewController extends Controller {
 		private readonly ElpxPackageService $packageService,
 		private readonly IInitialState $initialState,
 		private readonly EditorAssetService $editorAssets,
+		private readonly ZipEntryService $entries,
+		private readonly ViewerGrant $grants,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -66,7 +71,10 @@ class ViewController extends Controller {
 			}
 		}
 
+		$editing = $mode === 'editor' && $file?->isUpdateable() && $this->editorAssets->isAvailable();
 		if ($file !== null) {
+			$entry = $editing ? null : $this->entries->viewerEntry($file);
+			$grant = $entry !== null && $entry !== 'legacy' ? $this->grants->issue($file, $user->getUID()) : null;
 			$this->initialState->provideInitialState('file', [
 				'id' => $file->getId(),
 				'name' => $file->getName(),
@@ -74,29 +82,23 @@ class ViewController extends Controller {
 				'mtime' => $file->getMTime(),
 				'etag' => $file->getEtag(),
 				'writable' => $file->isUpdateable(),
+				'entry' => $entry,
+				'grant' => $grant,
 			]);
 		}
-		$this->initialState->provideInitialState(
-			'editorAvailable',
-			$this->editorAssets->isAvailable(),
-		);
-		$this->initialState->provideInitialState(
-			'initialMode',
-			$mode === 'editor' ? 'editor' : 'preview',
-		);
+		$this->initialState->provideInitialState('initialMode', $editing ? 'editor' : 'preview');
 
+		if (!$editing && isset($grant)) {
+			Util::addScript(Application::APP_ID, 'exe_external_media/exe-external-media-host.min');
+		}
 		Util::addScript(Application::APP_ID, 'exelearning-view');
 
 		$response = new TemplateResponse(Application::APP_ID, 'view', [], TemplateResponse::RENDER_AS_USER);
-
-		// The Service Worker that serves package assets is loaded from
-		// /apps/exelearning/sw.js (same origin). Nextcloud's strict-dynamic
-		// script-src blocks it unless we explicitly allow it as a worker.
+		$response->addHeader('Cache-Control', 'private, no-store');
 		$csp = new ContentSecurityPolicy();
-		$csp->addAllowedWorkerSrcDomain("'self'");
-		$csp->addAllowedScriptDomain("'self'");
-		$csp->addAllowedConnectDomain("'self'");
-		$csp->addAllowedFrameDomain("'self'");
+		foreach (PackageResponse::PLAYER_ORIGINS as $origin) {
+			$csp->addAllowedFrameDomain($origin);
+		}
 		$response->setContentSecurityPolicy($csp);
 		return $response;
 	}

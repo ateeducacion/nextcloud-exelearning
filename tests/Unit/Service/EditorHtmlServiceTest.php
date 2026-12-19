@@ -14,7 +14,7 @@ final class EditorHtmlServiceTest extends TestCase {
 		$this->service = new EditorHtmlService();
 	}
 
-	public function testInjectsBaseConfigResilienceAndSaveBridge(): void {
+	public function testInjectsBaseConfigAndSaveShortcut(): void {
 		$html = '<html><head><title>Editor</title></head><body><main>Editor</main></body></html>';
 
 		$result = $this->service->prepare(
@@ -27,39 +27,17 @@ final class EditorHtmlServiceTest extends TestCase {
 			$result,
 		);
 		self::assertStringContainsString('window.__EXE_EMBEDDING_CONFIG__', $result);
-		self::assertStringContainsString('window.fetch = function', $result);
+		self::assertStringNotContainsString('window.fetch = function', $result);
 		self::assertStringContainsString("type: 'REQUEST_SAVE'", $result);
-		self::assertStringContainsString('SharedExporters.createExporter', $result);
+		self::assertStringNotContainsString('SharedExporters.createExporter', $result);
 		self::assertStringContainsString('</script></body>', $result);
 	}
 
-	/**
-	 * The editor serves its new-tab (fullscreen) preview only through its preview
-	 * Service Worker, so preview-sw.js must reach the real registration. Every
-	 * other worker is rejected, never answered with a fake registration
-	 * (ADR-165-01).
-	 */
-	public function testLetsOnlyThePreviewWorkerRegister(): void {
-		$result = $this->service->prepare(
-			'<html><head></head><body></body></html>',
-			'https://cloud.example/custom_apps/exelearning/js/editor/',
-		);
-
-		self::assertStringContainsString(
-			'var originalRegister = swContainer.register.bind(swContainer);',
-			$result,
-		);
-		self::assertMatchesRegularExpression(
-			'#if \(/\\\\/preview-sw\\\\\.js\$/\.test\(path\)\) \{\s*return originalRegister\(scriptURL, options\);#',
-			$result,
-		);
-		self::assertStringContainsString('return Promise.reject(new Error(', $result);
-		self::assertStringNotContainsString('Promise.resolve({', $result);
-
-		$assignment = '/(?:serviceWorker|swContainer)\s*(?:\.\s*register|\[\s*["\']register["\']\s*\])\s*=(?!=)'
-			. '|defineProperty\s*\([^,]*,\s*["\']register["\']'
-			. '|ServiceWorkerContainer\s*\.\s*prototype/';
-		self::assertSame(1, preg_match_all($assignment, $result));
+	public function testUsesTheEditorsLocalPreviewAndNativeSaveHandler(): void {
+		$result = $this->service->prepare('<head></head><body></body>', '/apps/exelearning/js/editor/');
+		self::assertStringNotContainsString('serviceWorker', $result);
+		self::assertStringNotContainsString('handleSaveRequest', $result);
+		self::assertStringContainsString('window.parent.postMessage(msg, window.location.origin)', $result);
 	}
 
 	public function testEscapesBaseHrefAndStillAddsBridgeWithoutHead(): void {

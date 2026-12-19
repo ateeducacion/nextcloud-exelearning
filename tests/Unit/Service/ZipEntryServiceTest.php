@@ -23,14 +23,7 @@ final class ZipEntryServiceTest extends TestCase {
 	}
 
 	/**
-	 * The shared vector table is the contract between the three
-	 * implementations of the entry-path rule: this one, `normalizeEntryPath`
-	 * in `src/elpx/paths.ts`, and the inline Service Worker mirror in
-	 * `src/sw/exelearning-sw.js`. The JavaScript side runs the same file from
-	 * `tests/js/paths.test.ts`. They diverged once — a package with an
-	 * `a/b/../c` entry rendered in the browser but 404'd from the PHP asset
-	 * route — so the table exists to make a divergence fail a test instead of
-	 * shipping.
+	 * Canonical package paths are validated at the only remaining lookup boundary.
 	 *
 	 * @return iterable<string, array{string, ?string}>
 	 */
@@ -198,33 +191,42 @@ final class ZipEntryServiceTest extends TestCase {
 		}
 	}
 
-	public function testListEntriesReturnsNamesUpToConfiguredLimit(): void {
-		$archivePath = $this->createArchiveFile([
-			'index.html' => '<h1>Index</h1>',
-			'content.xml' => '<content/>',
-			'images/logo.svg' => '<svg/>',
-		]);
-		$archive = file_get_contents($archivePath);
-		self::assertIsString($archive);
-		$file = $this->createFakeFile($archive, $archivePath);
-		$service = new ZipEntryService(maxEntries: 2);
-
+	#[DataProvider('viewerPackages')]
+	public function testChecksTheDirectoryBeforeGrantingAccess(array $entries, string $filename, ?string $expected): void {
+		$archivePath = $this->createArchiveFile($entries);
 		try {
-			self::assertSame(
-				['index.html', 'content.xml'],
-				$service->listEntries($file),
-			);
+			$archive = file_get_contents($archivePath);
+			foreach ([$archivePath, false] as $location) {
+				$file = $this->createFakeFile($archive, $location);
+				$file->method('getName')->willReturn($filename);
+				self::assertSame($expected, $this->service->viewerEntry($file));
+			}
 		} finally {
-			@unlink($archivePath);
+			unlink($archivePath);
 		}
 	}
 
-	public function testListEntriesReturnsEmptyWithoutUsableLocalArchive(): void {
-		$archive = $this->createTestArchive('index.html', '<h1>Index</h1>');
+	public static function viewerPackages(): iterable {
+		yield 'canonical' => [['index.htm' => '', 'index.html' => 'ok', 'html/' => '', 'html/page 2.html' => ''], 'lesson.elpx', 'index.html'];
+		yield 'legacy extension with entry' => [['index.htm' => '', 'contentv3.xml' => ''], 'lesson.elp', 'index.htm'];
+		yield 'legacy marker' => [['contentv3.xml' => ''], 'lesson.zip', 'legacy'];
+		yield 'legacy extension' => [['content.data' => ''], 'lesson.ELP', 'legacy'];
+		yield 'not a project' => [['nested/index.html' => ''], 'lesson.zip', null];
+		yield 'invalid path' => [['index.html' => '', 'a//file' => ''], 'lesson.elpx', null];
+		yield 'invalid directory' => [['index.html' => '', './' => ''], 'lesson.elpx', null];
+	}
 
-		self::assertSame([], $this->service->listEntries($this->createFakeFile($archive, false)));
-		self::assertSame([], $this->service->listEntries($this->createFakeFile($archive, null)));
-		self::assertSame([], $this->service->listEntries($this->createFakeFile($archive, '/missing/package.elpx')));
+	public function testRejectsOversizedDirectoriesAndUnreadableArchives(): void {
+		$archivePath = $this->createArchiveFile(['index.html' => '12345', 'video.mp4' => '6789']);
+		try {
+			$file = $this->createFakeFile('', $archivePath);
+			$file->method('getName')->willReturn('lesson.elpx');
+			self::assertNull((new ZipEntryService(maxEntries: 1))->viewerEntry($file));
+			self::assertNull((new ZipEntryService(maxUncompressedSizeBytes: 8))->viewerEntry($file));
+			self::assertNull($this->service->viewerEntry($this->createFakeFile('invalid', false)));
+		} finally {
+			unlink($archivePath);
+		}
 	}
 
 	/**

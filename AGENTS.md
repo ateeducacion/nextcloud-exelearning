@@ -8,9 +8,8 @@ security model and troubleshooting see [`DEVELOPMENT.md`](DEVELOPMENT.md).
 ## What this project is
 
 A **real Nextcloud app** that previews and (optionally) edits eXeLearning
-`.elpx` packages from Nextcloud Files. The viewer extracts the ZIP in the
-browser, registers a scoped Service Worker, and renders `index.html`
-inside a sandboxed iframe.
+`.elpx` packages from Nextcloud Files. Nextcloud streams named ZIP entries to
+an opaque frame. The optional editor manages its own local previews.
 
 ## What this project is **not**
 
@@ -43,9 +42,9 @@ protocol, the iframe boot HTML pattern). Remove everything Drive-specific.
 - **Use `@nextcloud/files`, `@nextcloud/axios`, `@nextcloud/router`,
   `@nextcloud/l10n`**. Do not introduce React, Angular,
   or alternative HTTP clients.
-- **Service Worker scope must stay narrow.** Only
-  `/apps/exelearning/runtime/` may be intercepted. The SW must never see
-  arbitrary Nextcloud URLs.
+- **Keep author content isolated.** Both the viewer iframe and the HTTP
+  response sandbox must omit `allow-same-origin`. Require a revision-scoped
+  read grant for each content request and recheck access in Nextcloud.
 - **The editor must be optional.** Preview-only installs are first-class.
   Do not make any preview code path depend on `js/editor/` being present.
 - **Never commit `js/editor/`.** Those files are downloaded or built by
@@ -53,7 +52,7 @@ protocol, the iframe boot HTML pattern). Remove everything Drive-specific.
 
 ## Coding conventions
 
-- PHP 8.1+, strict types in every file, namespace `OCA\ExeLearning`.
+- PHP 8.2+, strict types in every file, namespace `OCA\ExeLearning`.
   Constructor injection only — no direct singleton lookup.
 - TypeScript strict mode; Vue only inside `src/viewer/*` and `src/editor/*`.
 - English in source code, identifiers, comments, documentation, and
@@ -61,13 +60,11 @@ protocol, the iframe boot HTML pattern). Remove everything Drive-specific.
 - Tests live in `tests/js/**/*.test.ts` (Vitest) and `tests/Unit/**/*.php`
   (PHPUnit). Keep them fast and pure; integration is for CI against a real
   Nextcloud.
-- Entry-path validation is **the** security boundary for package assets. Any
-  new helper that handles entries must call `normalizeEntryPath` (TS) or
-  `ZipEntryService::normalizeEntry` (PHP). Both **validate and never rewrite**:
-  an entry path is accepted only when it is already canonical, and it comes
-  back unchanged. The rule is identical in TS, PHP and the Service Worker
-  mirror, pinned by the shared table in
-  `tests/fixtures/entry-path-vectors.json` (`ADR-96-01`).
+- Validate ZIP names with `ZipEntryService::normalizeEntry`. Return canonical
+  names unchanged and reject all others. Keep the tests in
+  `tests/fixtures/entry-path-vectors.json` in sync with `ADR-96-01`.
+- Keep the PHP delivery library and external media artifacts byte-identical
+  to their pinned sources. See [the update procedure](DEVELOPMENT.md#updating-shared-code).
 
 ## Architecture decision records
 
@@ -96,7 +93,7 @@ Full policy: [`docs/architecture/adr/README.md`](docs/architecture/adr/README.md
   file in git conflicts on every concurrent branch, and CI rejects it.
 - Do not rewrite an accepted ADR. Supersede it: the new record sets
   `supersedes`, the old one sets `superseded_by` and `status: Superseded`.
-- Write an ADR for decisions about sandboxing and the Service Worker scope, the
+- Write an ADR for decisions about sandboxing and content delivery, the
   editor `postMessage` contract, package storage and opacity, the Nextcloud
   integration surface, or release packaging. Do **not** write one for bug fixes,
   routine refactors or dependency bumps.
@@ -110,13 +107,13 @@ that matches before starting:
 |---|---|
 | `architecture-records` | Writing or reviewing an ADR or a change document |
 | `nextcloud-app-development` | Touching `lib/` — controllers, services, DI, routes, preview |
-| `elpx-package-safety` | Touching ZIP entry handling, entry-path validation or the Service Worker |
+| `elpx-package-safety` | Touching ZIP validation, streaming, read grants or the sandbox |
 | `testing` | Adding or fixing tests in `tests/js/` or `tests/Unit/` |
 
 ## Documentation lookup
 
 Use Context7 MCP for current library documentation (Nextcloud app
-framework, `@nextcloud/*` packages, fflate, Vue 3, Vitest, PHPUnit, …).
+framework, `@nextcloud/*` packages, Vue 3, Vitest, PHPUnit, …).
 Prefer it over web search for library docs even when you think you know the
 answer — your training cutoff probably misses the latest APIs.
 
@@ -151,12 +148,12 @@ seen them pass.
 - `src/view/*` — the full-page view (`ElpxViewPage.vue`) with its preview
   and embedded-editor (`EditorEmbed.vue`) modes.
 - `src/viewer/ElpxViewer.vue` — the package preview component.
-- `src/elpx/*` — pure-TS extraction, validation, session, SW client, paths.
+- `src/elpx/elpx-loader.ts` — authenticated package download for editing.
 - `src/files/*` — Files-app integration: MIME helpers and actions.
 - `src/editor/*` — optional editor scaffold using the upstream embedding
   protocol; safe to ignore unless touching the editor.
-- `src/sw/exelearning-sw.js` — the Service Worker itself, hand-written and
-  served as-is by `SwController`.
+- `js/exe_external_media/` — pinned viewer host and child scripts.
+- `lib/ContentDelivery/` — embedded HTTP range and conditional response planner.
 - `lib/AppInfo/Application.php` — app bootstrap, init script, preview
   provider registration.
 - `lib/Controller/*` — HTTP boundary, one controller per concern.
@@ -170,7 +167,7 @@ nextcloud-exelearning/
 ├── appinfo/                # info.xml, routes.php
 ├── lib/                    # PHP backend (Application, Controllers, ...)
 ├── src/                    # TypeScript / Vue frontend
-├── js/                     # build outputs + hand-written sw + editor bundle
+├── js/                     # build outputs + shared player + optional editor
 ├── img/                    # app icon and MIME icon
 ├── templates/              # PHP templates rendered server-side
 ├── tests/                  # Unit + JS tests

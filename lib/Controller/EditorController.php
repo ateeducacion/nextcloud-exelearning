@@ -9,6 +9,7 @@ use OCA\ExeLearning\Service\EditorAssetService;
 use OCA\ExeLearning\Service\EditorHtmlService;
 use OCA\ExeLearning\Service\ElpxPackageService;
 use OCA\ExeLearning\Service\LegacyFileMigrationService;
+use OCA\ExeLearning\Service\PackageResponse;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -113,8 +114,8 @@ class EditorController extends Controller {
 	 *    when the app is mounted under `/custom_apps/`.
 	 *  - `window.__EXE_EMBEDDING_CONFIG__` populated before any editor
 	 *    script runs (the editor's RuntimeConfig reads it during bootstrap).
-	 *  - A small bridge that forwards Ctrl/Cmd+S to the parent and patches
-	 *    `EmbeddingBridge.handleSaveRequest` for the v4.0.0 export quirk.
+	 *  - A small bridge that forwards Ctrl/Cmd+S to the parent. The embedded
+	 *    editor handles exports and authoring previews locally.
 	 *  - A permissive CSP — eXeLearning has many inline scripts and styles;
 	 *    `frame-ancestors 'self'` keeps the editor embeddable only by us.
 	 */
@@ -126,7 +127,7 @@ class EditorController extends Controller {
 			return new DataResponse(['error' => 'Not authenticated'], Http::STATUS_UNAUTHORIZED);
 		}
 		if (!$this->editorAssets->isAvailable()) {
-			return new DataResponse(['error' => 'Editor not installed'], Http::STATUS_NOT_FOUND);
+			return new DataResponse(['error' => 'Compatible editor not installed'], Http::STATUS_NOT_FOUND);
 		}
 		$html = $this->editorAssets->readIndexHtml();
 		if ($html === null) {
@@ -162,11 +163,13 @@ class EditorController extends Controller {
 			. "media-src 'self' data: blob:; "
 			. "font-src 'self' data:; "
 			. "connect-src 'self' data: blob:; "
+			. "frame-src 'self' blob: data: " . implode(' ', PackageResponse::PLAYER_ORIGINS) . '; '
 			. "frame-ancestors 'self'; "
 			. "base-uri 'self'"
 		);
 		$response->addHeader('X-Content-Type-Options', 'nosniff');
-		$response->addHeader('Cache-Control', 'private, no-cache');
+		$response->addHeader('Referrer-Policy', 'strict-origin');
+		$response->addHeader('Cache-Control', 'private, no-store');
 		return $response;
 	}
 
