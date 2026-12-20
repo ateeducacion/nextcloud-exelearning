@@ -184,10 +184,10 @@ for the admin steps that wire it up.
 A source checkout works without `js/editor/`. To enable editing, use a trusted
 static editor with `app/preview.html` and the matching external media build.
 For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ateeducacion/exelearning/pull/55)
-with the pinned player, run
+with the pinned player, host save confirmation and Ctrl/Cmd+S routed to Nextcloud, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=ece9fd3d4eb606e1705ad79b9c789fde6494951c
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=0ba2f7d17b54515d81197c07683b9a7d1b3cd59e
 make check-editor
 ```
 
