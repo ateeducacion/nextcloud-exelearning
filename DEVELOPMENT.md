@@ -187,12 +187,17 @@ For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ate
 with the pinned player, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=ce20cc1b4
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=ece9fd3d4eb606e1705ad79b9c789fde6494951c
 make check-editor
 ```
 
 `make download-editor` without overrides uses the latest upstream release.
 `make build-editor` builds the editor from source. Keep `js/editor/` out of Git.
+The editor starts without an initial URL. Wait for `DOCUMENT_LOADED`
+(the blank document may report `projectImported: false`), then send `OPEN_FILE`.
+Only the matching `OPEN_FILE_SUCCESS` enables Save, Save & Close and keyboard
+shortcuts. Import errors leave the original file untouched.
+
 The app checks the entry page, preview shell, media manifest and both player
 files. Old editors including `v4.0.6` leave the installation in view-only mode.
 A read-only file always opens in preview mode. The server independently checks

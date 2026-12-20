@@ -339,7 +339,8 @@ endef
 package: clean build
 	$(stage-package)
 	@echo ">> creating $(ARTIFACT_DIR)/$(PACKAGE_NAME)"
-	@tar -C $(BUILD_DIR) -czf $(ARTIFACT_DIR)/$(PACKAGE_NAME) $(APP_NAME)
+	@# macOS tar otherwise adds ._*.php files that Nextcloud loads as controllers.
+	@COPYFILE_DISABLE=1 tar --no-xattrs -C $(BUILD_DIR) -czf $(ARTIFACT_DIR)/$(PACKAGE_NAME) $(APP_NAME)
 	@rm -rf $(RELEASE_DIR)
 	@echo
 	@echo "================================================================"

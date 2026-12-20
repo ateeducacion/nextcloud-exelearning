@@ -41,7 +41,7 @@ export class EditorFrame {
 	private readonly handlers = new Set<MessageHandler>()
 	private readonly options: EditorFrameOptions
 	private requestCounter = 0
-	private ready = false
+	private state: 'loading' | 'blank' | 'open' = 'loading'
 
 	constructor(container: HTMLElement, options: EditorFrameOptions) {
 		this.options = options
@@ -57,34 +57,42 @@ export class EditorFrame {
 	}
 
 	async load(): Promise<void> {
-		const ready = this.waitForType('EXELEARNING_READY', 60_000)
+		// EXELEARNING_READY announces the listener before the document exists.
+		this.state = 'loading'
+		const ready = this.waitForReply('DOCUMENT_LOADED', 'DOCUMENT_LOAD_ERROR')
 		this.iframe.src = this.options.editorIframeUrl
 		await ready
-		this.ready = true
+		this.state = 'blank'
 	}
 
 	async openFile(file: OpenFileOptions): Promise<void> {
-		this.ensureReady()
+		if (this.state === 'loading') throw new Error('The eXeLearning editor is not ready yet.')
+		this.state = 'loading'
 		const requestId = this.nextRequestId('open')
-		const success = this.waitForReply(['OPEN_FILE_SUCCESS'], ['OPEN_FILE_ERROR'], requestId, 60_000)
-		this.post(
-			{
-				type: 'OPEN_FILE',
-				requestId,
-				data: { bytes: file.bytes, filename: file.filename } satisfies OpenFileRequestData,
-			},
-			[file.bytes],
-		)
-		await success
+		try {
+			this.post(
+				{
+					type: 'OPEN_FILE',
+					requestId,
+					data: { bytes: file.bytes, filename: file.filename } satisfies OpenFileRequestData,
+				},
+				[file.bytes],
+			)
+			await this.waitForReply('OPEN_FILE_SUCCESS', 'OPEN_FILE_ERROR', requestId)
+			this.state = 'open'
+		} catch (error) {
+			this.state = 'blank'
+			throw error
+		}
 	}
 
 	async requestSave(): Promise<SavedFile> {
-		this.ensureReady()
+		if (this.state !== 'open') throw new Error('The eXeLearning editor is not ready yet.')
 		const requestId = this.nextRequestId('save')
-		const reply = this.waitForReply(['SAVE_FILE'], ['REQUEST_SAVE_ERROR'], requestId, 60_000)
 		this.post({ type: 'REQUEST_SAVE', requestId })
-		const message = (await reply) as unknown as SaveFileResponse
+		const message = await this.waitForReply('SAVE_FILE', 'REQUEST_SAVE_ERROR', requestId) as unknown as SaveFileResponse
 		const result: SavedFile = { bytes: normalizeBytes(message.bytes) }
+		if (!result.bytes.byteLength) throw new Error('The editor returned an empty package.')
 		if (typeof message.filename === 'string') {
 			result.filename = message.filename
 		}
@@ -100,14 +108,9 @@ export class EditorFrame {
 
 	destroy(): void {
 		window.removeEventListener('message', this.handleMessage)
+		this.state = 'loading'
 		this.handlers.clear()
 		this.iframe.remove()
-	}
-
-	private ensureReady(): void {
-		if (!this.ready) {
-			throw new Error('The eXeLearning editor is not ready yet.')
-		}
 	}
 
 	private nextRequestId(prefix: string): string {
@@ -123,44 +126,19 @@ export class EditorFrame {
 		target.postMessage(message, window.location.origin, transfer)
 	}
 
-	private waitForType(type: string, timeoutMs: number): Promise<EditorMessage> {
+	private waitForReply(success: string, failure: string, requestId?: string): Promise<EditorMessage> {
 		return new Promise((resolve, reject) => {
 			const timeout = window.setTimeout(() => {
 				unsubscribe()
-				reject(new Error(`Timed out waiting for ${type} from the eXeLearning editor.`))
-			}, timeoutMs)
+				reject(new Error(`Timed out waiting for the eXeLearning editor to respond to ${requestId ?? success}.`))
+			}, 60_000)
 			const unsubscribe = this.onMessage((message) => {
-				if (message.type === type) {
-					window.clearTimeout(timeout)
-					unsubscribe()
-					resolve(message)
-				}
-			})
-		})
-	}
-
-	private waitForReply(
-		successTypes: readonly string[],
-		errorTypes: readonly string[],
-		requestId: string,
-		timeoutMs: number,
-	): Promise<EditorMessage> {
-		return new Promise((resolve, reject) => {
-			const timeout = window.setTimeout(() => {
+				if (message.requestId !== requestId || (message.type !== success && message.type !== failure)) return
+				window.clearTimeout(timeout)
 				unsubscribe()
-				reject(new Error(`Timed out waiting for the eXeLearning editor to respond to ${requestId}.`))
-			}, timeoutMs)
-			const unsubscribe = this.onMessage((message) => {
-				if (message.requestId !== requestId) return
-				if (successTypes.includes(message.type)) {
-					window.clearTimeout(timeout)
-					unsubscribe()
+				if (message.type === success) {
 					resolve(message)
-					return
-				}
-				if (errorTypes.includes(message.type)) {
-					window.clearTimeout(timeout)
-					unsubscribe()
+				} else {
 					const errorMessage = typeof message.error === 'string' ? message.error : message.type
 					reject(new Error(`The eXeLearning editor reported an error: ${errorMessage}`))
 				}

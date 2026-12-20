@@ -23,7 +23,18 @@ function spyOnPosts() {
 async function readyFrame(): Promise<void> {
 	const loading = frame.load()
 	fromEditor({ type: 'EXELEARNING_READY' })
+	fromEditor({ type: 'DOCUMENT_LOADED', projectImported: false })
 	await loading
+}
+
+async function openedFrame(): Promise<void> {
+	await readyFrame()
+	const posts = spyOnPosts()
+	const opening = frame.openFile({ bytes: new ArrayBuffer(4), filename: 'lesson.elpx' })
+	const { requestId } = posts.mock.calls[0][0] as { requestId: string }
+	fromEditor({ type: 'OPEN_FILE_SUCCESS', requestId })
+	await opening
+	posts.mockRestore()
 }
 
 beforeEach(() => {
@@ -46,17 +57,18 @@ describe('EditorFrame', () => {
 	it('ignores messages that do not come from its own iframe', async () => {
 		vi.useFakeTimers()
 		const loading = frame.load()
-		fromEditor({ type: 'EXELEARNING_READY' }, window)
+		fromEditor({ type: 'EXELEARNING_READY' })
+		fromEditor({ type: 'DOCUMENT_LOADED' }, window)
 		window.dispatchEvent(new MessageEvent('message', {
-			data: { type: 'EXELEARNING_READY' }, source: iframeWindow(), origin: 'null',
+			data: { type: 'DOCUMENT_LOADED' }, source: iframeWindow(), origin: 'null',
 		}))
 		vi.advanceTimersByTime(60_000)
 
-		await expect(loading).rejects.toThrow('Timed out waiting for EXELEARNING_READY')
+		await expect(loading).rejects.toThrow('Timed out waiting for the eXeLearning editor to respond to DOCUMENT_LOADED')
 	})
 
 	it('resolves a save only with the reply to its own request id', async () => {
-		await readyFrame()
+		await openedFrame()
 		const posts = spyOnPosts()
 
 		const saving = frame.requestSave()
@@ -70,7 +82,7 @@ describe('EditorFrame', () => {
 	})
 
 	it('rejects a save when the editor reports an error', async () => {
-		await readyFrame()
+		await openedFrame()
 		const posts = spyOnPosts()
 
 		const saving = frame.requestSave()
@@ -80,12 +92,34 @@ describe('EditorFrame', () => {
 		await expect(saving).rejects.toThrow('disk full')
 	})
 
+	it('rejects a failed document load immediately, even after the initial handshake', async () => {
+		const loading = frame.load()
+		fromEditor({ type: 'EXELEARNING_READY' })
+		await expect(frame.openFile({ bytes: new ArrayBuffer(1), filename: 'lesson.elpx' })).rejects.toThrow('not ready')
+		fromEditor({ type: 'DOCUMENT_LOAD_ERROR', error: 'Import cancelled' })
+		await expect(loading).rejects.toThrow('Import cancelled')
+		await expect(frame.requestSave()).rejects.toThrow('not ready')
+	})
+
+	it('refuses to upload an empty export', async () => {
+		await openedFrame()
+		const posts = spyOnPosts()
+		const saving = frame.requestSave()
+		const requestId = (posts.mock.calls[0][0] as { requestId: string }).requestId
+		fromEditor({ type: 'SAVE_FILE', requestId, bytes: new ArrayBuffer(0) })
+		await expect(saving).rejects.toThrow('empty package')
+	})
+
 	it('transfers the package bytes when opening a file', async () => {
 		await readyFrame()
 		const posts = spyOnPosts()
 		const bytes = new ArrayBuffer(4)
 
+		await expect(frame.requestSave()).rejects.toThrow('not ready')
 		const opening = frame.openFile({ bytes, filename: 'lesson.elpx' })
+		fromEditor({ type: 'OPEN_FILE_SUCCESS', requestId: 'stale' })
+		await expect(frame.requestSave()).rejects.toThrow('not ready')
+		expect(posts).toHaveBeenCalledTimes(1)
 		const [message, , transfer] = posts.mock.calls[0] as unknown as [{ requestId: string }, string, Transferable[]]
 		expect(transfer).toEqual([bytes])
 		fromEditor({ type: 'OPEN_FILE_SUCCESS', requestId: message.requestId })
@@ -94,7 +128,7 @@ describe('EditorFrame', () => {
 	})
 
 	it('times out a save the editor never answers', async () => {
-		await readyFrame()
+		await openedFrame()
 		spyOnPosts()
 		vi.useFakeTimers()
 
@@ -113,8 +147,15 @@ describe('EditorFrame', () => {
 		fromEditor({ type: 'OPEN_FILE_ERROR', requestId })
 		await expect(opening).rejects.toThrow('OPEN_FILE_ERROR')
 
+		await expect(frame.requestSave()).rejects.toThrow('not ready')
+		const retry = frame.openFile({ bytes: new ArrayBuffer(1), filename: 'x.elpx' })
+		fromEditor({ type: 'OPEN_FILE_SUCCESS', requestId: (posts.mock.calls[1][0] as { requestId: string }).requestId })
+		await retry
 		container.querySelector('iframe')?.remove()
+		vi.useFakeTimers()
 		await expect(frame.requestSave()).rejects.toThrow('not available')
+		await expect(frame.openFile({ bytes: new ArrayBuffer(1), filename: 'x.elpx' })).rejects.toThrow('not available')
+		expect(vi.getTimerCount()).toBe(0)
 	})
 
 	it('forwards unsolicited editor messages to subscribers until they unsubscribe', () => {

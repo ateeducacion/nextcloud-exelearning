@@ -28,7 +28,7 @@
 				<button type="button"
 					class="exelearning-view-page__action"
 					data-action="save"
-					:disabled="saving"
+					:disabled="!projectOpened || saving"
 					:title="t('exelearning', 'Save to Nextcloud')"
 					@click="save">
 					<svg xmlns="http://www.w3.org/2000/svg"
@@ -43,7 +43,7 @@
 				<button type="button"
 					class="exelearning-view-page__action exelearning-view-page__action--secondary"
 					data-action="save-and-close"
-					:disabled="saving"
+					:disabled="!projectOpened || saving"
 					:title="t('exelearning', 'Save to Nextcloud and go back to Files')"
 					@click="saveAndClose">
 					<svg xmlns="http://www.w3.org/2000/svg"
@@ -70,6 +70,7 @@
 				:key="'editor-' + file.id"
 				:file="file"
 				:editor-iframe-url="editorIframeUrl"
+				@project-opened="projectOpened = true"
 				@file-renamed="onFileRenamed"
 				@save-requested="canShowSaveButton && !saving && save()" />
 			<div v-else class="exelearning-view-page__missing">
@@ -113,6 +114,7 @@ export default defineComponent({
 	data() {
 		return {
 			mode: this.initialMode as Mode,
+			projectOpened: false,
 			saving: false,
 			saveStatus: '',
 			// Mirror of `file.name` we are allowed to mutate locally — Vue's
@@ -175,7 +177,7 @@ export default defineComponent({
 		 */
 		async save(): Promise<boolean> {
 			const embed = this.$refs.editor as InstanceType<typeof EditorEmbed> | undefined
-			if (!embed || this.saving) return false
+			if (!embed || !this.projectOpened || !this.canShowSaveButton || this.saving) return false
 			this.saving = true
 			this.saveStatus = t('exelearning', 'Saving…')
 			try {

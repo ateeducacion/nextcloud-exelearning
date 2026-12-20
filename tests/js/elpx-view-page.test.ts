@@ -10,6 +10,7 @@ const { default: ElpxViewPage } = await import('../../src/view/ElpxViewPage.vue'
 const embedSave = vi.fn<() => Promise<void>>()
 const EditorEmbedStub = defineComponent({
 	name: 'EditorEmbed',
+	emits: ['project-opened', 'save-requested'],
 	methods: { save: () => embedSave() },
 	template: '<div />',
 })
@@ -23,6 +24,13 @@ function mountEditor() {
 		},
 		global: { stubs: { EditorEmbed: EditorEmbedStub, ElpxViewer: true } },
 	})
+}
+
+async function openedEditor() {
+	const page = mountEditor()
+	page.getComponent(EditorEmbedStub).vm.$emit('project-opened')
+	await page.vm.$nextTick()
+	return page
 }
 
 let assign: ReturnType<typeof vi.fn>
@@ -41,9 +49,20 @@ afterEach(() => {
 })
 
 describe('ElpxViewPage save actions', () => {
+	it('blocks Save, Save & Close and shortcuts before an import succeeds', async () => {
+		const page = mountEditor()
+		expect(page.get('[data-action="save"]').attributes('disabled')).toBeDefined()
+		expect(page.get('[data-action="save-and-close"]').attributes('disabled')).toBeDefined()
+		page.getComponent(EditorEmbedStub).vm.$emit('save-requested')
+		const vm = page.vm as unknown as { saveAndClose: () => Promise<void> }
+		await vm.saveAndClose()
+		expect(embedSave).not.toHaveBeenCalled()
+		expect(assign).not.toHaveBeenCalled()
+	})
+
 	it('Save writes the package and keeps the editor open', async () => {
 		embedSave.mockResolvedValue()
-		const page = mountEditor()
+		const page = await openedEditor()
 
 		await page.get('[data-action="save"]').trigger('click')
 		await flushPromises()
@@ -56,7 +75,7 @@ describe('ElpxViewPage save actions', () => {
 	it('Save & Close saves first and returns to Files only afterwards', async () => {
 		let finishSave: () => void = () => undefined
 		embedSave.mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
-		const page = mountEditor()
+		const page = await openedEditor()
 
 		await page.get('[data-action="save-and-close"]').trigger('click')
 		expect(embedSave).toHaveBeenCalledTimes(1)
@@ -70,7 +89,7 @@ describe('ElpxViewPage save actions', () => {
 
 	it('Save & Close stays in the editor when saving fails', async () => {
 		embedSave.mockRejectedValue(new Error('412 Precondition Failed'))
-		const page = mountEditor()
+		const page = await openedEditor()
 
 		await page.get('[data-action="save-and-close"]').trigger('click')
 		await flushPromises()
@@ -83,7 +102,7 @@ describe('ElpxViewPage save actions', () => {
 	it('ignores repeated clicks while a save is in flight', async () => {
 		let finishSave: () => void = () => undefined
 		embedSave.mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
-		const page = mountEditor()
+		const page = await openedEditor()
 		const vm = page.vm as unknown as { save: () => Promise<boolean>, saveAndClose: () => Promise<void> }
 
 		const first = vm.save()
