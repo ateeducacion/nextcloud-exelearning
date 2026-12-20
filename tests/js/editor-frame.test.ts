@@ -155,15 +155,24 @@ describe('EditorFrame', () => {
 		await expect(opening).resolves.toBeUndefined()
 	})
 
-	it('times out a save the editor never answers', async () => {
-		await openedFrame()
-		spyOnPosts()
+	it('rejects late bytes from an earlier save and keeps the editor usable', async () => {
+		await openedFrame(['CONFIRM_SAVE'])
+		const posts = spyOnPosts()
 		vi.useFakeTimers()
-
-		const saving = frame.requestSave()
+		const first = frame.requestSave()
+		const stale = (posts.mock.calls[0][0] as { requestId: string }).requestId
 		vi.advanceTimersByTime(60_000)
-
-		await expect(saving).rejects.toThrow('Timed out waiting for the eXeLearning editor')
+		await expect(first).rejects.toThrow('Timed out')
+		const retry = frame.requestSave()
+		const current = (posts.mock.calls[1][0] as { requestId: string }).requestId
+		fromEditor({ type: 'SAVE_FILE', requestId: stale, bytes: new ArrayBuffer(4) })
+		fromEditor({ type: 'SAVE_FILE', requestId: current, bytes: new ArrayBuffer(8) })
+		const stored = await retry
+		expect(stored.bytes.byteLength).toBe(8)
+		const confirm = stored.confirm()
+		vi.advanceTimersByTime(15_000)
+		await expect(confirm).rejects.toThrow('Timed out')
+		expect(posts).toHaveBeenCalledTimes(3)
 	})
 
 	it('reports an error type without a message and a detached iframe', async () => {

@@ -181,13 +181,20 @@ for the admin steps that wire it up.
 
 ## Optional editor support
 
+The Vue view imports the shared same-origin client from
+`js/embedding/EmbeddingClient.js`. Copy it unchanged from
+`app/embedding/` in the reviewed editor ZIP. Keep the matching CI source
+revision in sync. The app builds the client into its view bundle.
+Nextcloud still owns permissions, file migration, ETags and writes.
+
+
 A source checkout works without `js/editor/`. To enable editing, use a trusted
 static editor with `app/preview.html` and the matching external media build.
 For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ateeducacion/exelearning/pull/55)
 with the pinned player, host save confirmation and Ctrl/Cmd+S routed to Nextcloud, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=0ba2f7d17b54515d81197c07683b9a7d1b3cd59e
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=e277695be7e211461986433b7715dae3c0b47a7d
 make check-editor
 ```
 

@@ -23,7 +23,7 @@ export default defineConfig({
 			reportsDirectory: 'coverage/js',
 			include: [
 				'src/editor/editor-frame.ts',
-				'src/editor/editor-messages.ts',
+				'js/embedding/EmbeddingClient.js',
 				'src/elpx/elpx-loader.ts',
 				'src/viewer/ElpxViewer.vue',
 				'src/files/files-api.ts',

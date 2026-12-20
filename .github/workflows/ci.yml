@@ -74,6 +74,18 @@ jobs:
       - name: Verify the shared player against the reviewed build
         run: make verify-player
 
+      - name: Check out the reviewed editor modules
+        uses: actions/checkout@v7
+        with:
+          repository: ateeducacion/exelearning
+          ref: e277695be7e211461986433b7715dae3c0b47a7d
+          path: .cache/editor-source
+          persist-credentials: false
+          sparse-checkout: public/app/embedding
+
+      - name: Verify the editor client
+        run: cmp .cache/editor-source/public/app/embedding/EmbeddingClient.js js/embedding/EmbeddingClient.js
+
       # Biome lints .ts/.js under src/. Vue single-file components stay
       # with ESLint (better Vue support); see biome.json for scope.
       - name: Biome lint

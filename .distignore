@@ -96,6 +96,8 @@ make.cmd
 # Not required at runtime; keeping them out reduces archive size.
 js/*.map
 js/*.LICENSE.txt
+# Compiled into the Vue view. Keep the optional modules inside the complete editor ZIP.
+/js/embedding/
 
 # --- App store screenshot (fetched from GitHub, never served by the app) -
 # The <screenshot> element in appinfo/info.xml points the store at the raw

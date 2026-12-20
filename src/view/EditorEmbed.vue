@@ -12,7 +12,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue'
+import { defineComponent, markRaw } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { translate as t } from '@nextcloud/l10n'
@@ -51,7 +51,7 @@ export default defineComponent({
 		this.currentEtag = this.file.etag
 		try {
 			const slot = this.$refs.frameSlot as HTMLElement
-			this.frame = new EditorFrame(slot, { editorIframeUrl: this.editorIframeUrl })
+			this.frame = markRaw(new EditorFrame(slot, { editorIframeUrl: this.editorIframeUrl }))
 			// Ctrl/Cmd+S inside the editor: the injected bridge swallows the
 			// keystroke and posts REQUEST_SAVE up for the page to handle.
 			this.frame.onMessage((message) => {
@@ -105,7 +105,8 @@ export default defineComponent({
 			if (data && typeof data.name === 'string' && data.name !== this.file.name) {
 				this.$emit('file-renamed', data.name)
 			}
-			return saved.confirm()
+			// The write succeeded. If the editor stops responding, keep it open.
+			return saved.confirm().catch(() => false)
 		},
 	},
 })
