@@ -78,7 +78,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: ateeducacion/exelearning
-          ref: e277695be7e211461986433b7715dae3c0b47a7d
+          ref: b02ee9961f95c7bc052bde25f94fd3009994663d
           path: .cache/editor-source
           persist-credentials: false
           sparse-checkout: public/app/embedding
