@@ -198,8 +198,15 @@ The editor starts without an initial URL. Wait for `DOCUMENT_LOADED`
 Only the matching `OPEN_FILE_SUCCESS` enables Save, Save & Close and keyboard
 shortcuts. Import errors leave the original file untouched.
 
+With editors advertising `CONFIRM_SAVE`, acknowledge the matching `SAVE_FILE`
+only after Nextcloud accepts the write. A failed write leaves the draft
+editable. Save & Close stays open if the editor reports newer changes.
+Older compatible editors keep their existing save protocol. The host checks
+for new dirty events while the write is pending.
+
 The app checks the entry page, preview shell, media manifest and both player
-files. Old editors including `v4.0.6` leave the installation in view-only mode.
+files. Packaging also checks the Apache rules in `js/editor/.htaccess` against
+`tools/editor.htaccess` so the editor can load its resources. Old editors including `v4.0.6` leave the installation in view-only mode.
 A read-only file always opens in preview mode. The server independently checks
 write permission and the revision on save.
 

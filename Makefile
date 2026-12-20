@@ -291,6 +291,9 @@ verify-player:
 	@node $(PLAYER_DIR)/verify.mjs $(PLAYER_DIR) --build-hash 377612d79bf16eadbd626b6058e86512a2940bf955520c2316f08942ea8d80c0
 
 check-editor: verify-player
+	@cmp -s tools/editor.htaccess "$(EDITOR_OUTPUT_DIR)/.htaccess" || { \
+		echo "Missing or outdated Apache rules in the packaged editor." >&2; exit 1; \
+	}
 	@for page in index.html app/preview.html; do \
 		test -s "$(EDITOR_OUTPUT_DIR)/$$page" && test -f "$(EDITOR_OUTPUT_DIR)/$$page" || { \
 			echo "Missing $$page. This editor cannot preview in isolation." >&2; exit 1; \

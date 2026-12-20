@@ -9,7 +9,7 @@
 			<span class="exelearning-view-page__filename" :title="displayName">
 				{{ displayName || t('exelearning', 'Loading…') }}
 			</span>
-			<span v-if="saveStatus" class="exelearning-view-page__status">{{ saveStatus }}</span>
+			<span v-if="saveStatus" role="status" class="exelearning-view-page__status">{{ saveStatus }}</span>
 			<button v-if="canShowEditButton"
 				type="button"
 				class="exelearning-view-page__action"
@@ -173,7 +173,7 @@ export default defineComponent({
 		},
 		/**
 		 * Saves the open package. Resolves `true` only when the write
-		 * succeeded; a call while another save is in flight is ignored.
+		 * succeeded and there are no newer edits.
 		 */
 		async save(): Promise<boolean> {
 			const embed = this.$refs.editor as InstanceType<typeof EditorEmbed> | undefined
@@ -181,7 +181,10 @@ export default defineComponent({
 			this.saving = true
 			this.saveStatus = t('exelearning', 'Saving…')
 			try {
-				await embed.save()
+				if (!await embed.save()) {
+					this.saveStatus = t('exelearning', 'Unsaved changes')
+					return false
+				}
 				this.saveStatus = t('exelearning', 'Saved')
 				window.setTimeout(() => {
 					if (this.saveStatus === t('exelearning', 'Saved')) {
@@ -190,7 +193,7 @@ export default defineComponent({
 				}, 3000)
 				return true
 			} catch (error) {
-				this.saveStatus = ''
+				this.saveStatus = t('exelearning', 'Unsaved changes')
 				const message = error instanceof Error ? error.message : String(error)
 				window.alert(t('exelearning', 'Save failed: {error}', { error: message }))
 				return false

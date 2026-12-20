@@ -31,6 +31,7 @@ export interface OpenFileOptions {
 }
 
 export interface SavedFile {
+	confirm: () => Promise<boolean>
 	bytes: ArrayBuffer
 	filename?: string
 }
@@ -41,6 +42,8 @@ export class EditorFrame {
 	private readonly handlers = new Set<MessageHandler>()
 	private readonly options: EditorFrameOptions
 	private requestCounter = 0
+	private confirmsSave = false
+	private changes = 0
 	private state: 'loading' | 'blank' | 'open' = 'loading'
 
 	constructor(container: HTMLElement, options: EditorFrameOptions) {
@@ -89,9 +92,20 @@ export class EditorFrame {
 	async requestSave(): Promise<SavedFile> {
 		if (this.state !== 'open') throw new Error('The eXeLearning editor is not ready yet.')
 		const requestId = this.nextRequestId('save')
-		this.post({ type: 'REQUEST_SAVE', requestId })
+		const changes = this.changes
+		this.post({ type: 'REQUEST_SAVE', requestId, data: { confirmSave: this.confirmsSave } })
 		const message = await this.waitForReply('SAVE_FILE', 'REQUEST_SAVE_ERROR', requestId) as unknown as SaveFileResponse
-		const result: SavedFile = { bytes: normalizeBytes(message.bytes) }
+		const result: SavedFile = {
+			bytes: normalizeBytes(message.bytes),
+			confirm: async () => {
+				if (this.confirmsSave) {
+					this.post({ type: 'CONFIRM_SAVE', requestId })
+					const state = await this.waitForReply('STATE', 'CONFIRM_SAVE_ERROR', requestId)
+					if (state.isDirty !== false) return false
+				}
+				return this.changes === changes
+			},
+		}
 		if (!result.bytes.byteLength) throw new Error('The editor returned an empty package.')
 		if (typeof message.filename === 'string') {
 			result.filename = message.filename
@@ -149,6 +163,12 @@ export class EditorFrame {
 	private readonly handleMessage = (event: MessageEvent<unknown>): void => {
 		if (event.origin !== window.location.origin || event.source !== this.iframe.contentWindow || !isEditorMessage(event.data)) {
 			return
+		}
+		if (event.data.type === 'EXELEARNING_READY') {
+			const capabilities = event.data.capabilities
+			this.confirmsSave = Array.isArray(capabilities) && capabilities.includes('CONFIRM_SAVE')
+		} else if (event.data.type === 'EXELEARNING_EVENT' && event.data.event === 'PROJECT_DIRTY') {
+			this.changes++
 		}
 		for (const handler of this.handlers) {
 			handler(event.data)

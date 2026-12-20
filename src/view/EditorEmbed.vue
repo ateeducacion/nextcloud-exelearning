@@ -78,7 +78,7 @@ export default defineComponent({
 	},
 	methods: {
 		t,
-		async save(): Promise<void> {
+		async save(): Promise<boolean> {
 			if (this.state !== 'ready' || !this.frame) {
 				throw new Error(t('exelearning', 'The editor is not ready yet.'))
 			}
@@ -105,6 +105,7 @@ export default defineComponent({
 			if (data && typeof data.name === 'string' && data.name !== this.file.name) {
 				this.$emit('file-renamed', data.name)
 			}
+			return saved.confirm()
 		},
 	},
 })

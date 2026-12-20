@@ -20,15 +20,15 @@ function spyOnPosts() {
 	return vi.spyOn(iframeWindow(), 'postMessage').mockImplementation(() => undefined)
 }
 
-async function readyFrame(): Promise<void> {
+async function readyFrame(capabilities: string[] = []): Promise<void> {
 	const loading = frame.load()
-	fromEditor({ type: 'EXELEARNING_READY' })
+	fromEditor({ type: 'EXELEARNING_READY', capabilities })
 	fromEditor({ type: 'DOCUMENT_LOADED', projectImported: false })
 	await loading
 }
 
-async function openedFrame(): Promise<void> {
-	await readyFrame()
+async function openedFrame(capabilities: string[] = []): Promise<void> {
+	await readyFrame(capabilities)
 	const posts = spyOnPosts()
 	const opening = frame.openFile({ bytes: new ArrayBuffer(4), filename: 'lesson.elpx' })
 	const { requestId } = posts.mock.calls[0][0] as { requestId: string }
@@ -79,6 +79,34 @@ describe('EditorFrame', () => {
 		const saved = await saving
 		expect(new Uint8Array(saved.bytes)).toEqual(new Uint8Array([1, 2]))
 		expect(saved.filename).toBe('a.elpx')
+	})
+
+	it('only acknowledges a stored save and reports later edits from its matching state', async () => {
+		await openedFrame(['CONFIRM_SAVE'])
+		const posts = spyOnPosts()
+		const saving = frame.requestSave()
+		const { requestId } = posts.mock.calls[0][0] as { requestId: string }
+		expect(posts.mock.calls[0][0]).toMatchObject({ data: { confirmSave: true } })
+		fromEditor({ type: 'SAVE_FILE', requestId, bytes: new Uint8Array([1]) })
+		const saved = await saving
+		expect(posts).toHaveBeenCalledTimes(1)
+		const clean = saved.confirm()
+		expect(posts.mock.calls[1][0]).toEqual({ type: 'CONFIRM_SAVE', requestId })
+		fromEditor({ type: 'STATE', requestId: 'stale', isDirty: false })
+		fromEditor({ type: 'STATE', requestId, isDirty: true })
+		expect(await clean).toBe(false)
+	})
+
+	it('keeps edits after delivery visible on editors without save confirmation', async () => {
+		await openedFrame()
+		const posts = spyOnPosts()
+		const saving = frame.requestSave()
+		const { requestId } = posts.mock.calls[0][0] as { requestId: string }
+		fromEditor({ type: 'SAVE_FILE', requestId, bytes: new Uint8Array([1]) })
+		const saved = await saving
+		fromEditor({ type: 'EXELEARNING_EVENT', event: 'PROJECT_DIRTY' })
+		expect(await saved.confirm()).toBe(false)
+		expect(posts).toHaveBeenCalledTimes(1)
 	})
 
 	it('rejects a save when the editor reports an error', async () => {

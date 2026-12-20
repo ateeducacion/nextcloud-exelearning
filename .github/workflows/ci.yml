@@ -117,6 +117,17 @@ jobs:
           npm ci
           composer install --prefer-dist --no-progress
 
+      - name: Check out the reviewed Content Delivery source
+        uses: actions/checkout@v7
+        with:
+          repository: ateeducacion/exelearning-content-delivery
+          ref: bbf35dbbeb66c4834ebbae8dcf414d0d56bfbe1f
+          persist-credentials: false
+          path: vendor/content-delivery-source
+
+      - name: Verify the embedded PHP helper and license
+        run: php vendor/content-delivery-source/tools/embed.php ExeLearningNextcloud lib/ContentDelivery --check
+
       - name: Run frontend coverage
         run: npm run test:coverage
 
@@ -130,7 +141,8 @@ jobs:
 
       - name: Enforce backend coverage threshold
         run: |
-          php -r '
+          php <<'PHP'
+          <?php
           $xml = simplexml_load_file("coverage/php-clover.xml");
           if ($xml === false) {
               fwrite(STDERR, "Could not read Clover coverage report.\n");
@@ -145,7 +157,7 @@ jobs:
               fwrite(STDERR, "Backend coverage is below the required 90%.\n");
               exit(1);
           }
-          '
+          PHP
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
@@ -227,8 +239,11 @@ jobs:
           set -euo pipefail
           xmllint --xpath '//screenshot/text()' appinfo/info.xml \
             | tr -s ' \n' '\n' | grep . | while read -r url; do
-              curl -fsI --max-time 20 "$url" >/dev/null && echo "ok: $url" || {
-                echo "UNREACHABLE: $url" >&2; exit 1; }
+              if ! curl -fsI --max-time 20 "$url" >/dev/null; then
+                echo "UNREACHABLE: $url" >&2
+                exit 1
+              fi
+              echo "ok: $url"
             done
 
   backend:

@@ -7,7 +7,7 @@ vi.mock('@nextcloud/l10n', () => ({ translate: (_app: string, text: string) => t
 
 const { default: ElpxViewPage } = await import('../../src/view/ElpxViewPage.vue')
 
-const embedSave = vi.fn<() => Promise<void>>()
+const embedSave = vi.fn<() => Promise<boolean>>()
 const EditorEmbedStub = defineComponent({
 	name: 'EditorEmbed',
 	emits: ['project-opened', 'save-requested'],
@@ -61,7 +61,7 @@ describe('ElpxViewPage save actions', () => {
 	})
 
 	it('Save writes the package and keeps the editor open', async () => {
-		embedSave.mockResolvedValue()
+		embedSave.mockResolvedValue(true)
 		const page = await openedEditor()
 
 		await page.get('[data-action="save"]').trigger('click')
@@ -74,7 +74,7 @@ describe('ElpxViewPage save actions', () => {
 
 	it('Save & Close saves first and returns to Files only afterwards', async () => {
 		let finishSave: () => void = () => undefined
-		embedSave.mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
+		embedSave.mockReturnValue(new Promise<boolean>((resolve) => { finishSave = () => resolve(true) }))
 		const page = await openedEditor()
 
 		await page.get('[data-action="save-and-close"]').trigger('click')
@@ -85,6 +85,16 @@ describe('ElpxViewPage save actions', () => {
 		await flushPromises()
 
 		expect(assign).toHaveBeenCalledWith('/apps/files')
+	})
+
+	it('keeps the editor open for newer edits even after the write succeeds', async () => {
+		embedSave.mockResolvedValue(false)
+		const page = await openedEditor()
+		await page.get('[data-action="save-and-close"]').trigger('click')
+		await flushPromises()
+		expect(assign).not.toHaveBeenCalled()
+		expect(page.text()).toContain('Unsaved changes')
+		expect(page.get('[data-action="save"]').attributes('disabled')).toBeUndefined()
 	})
 
 	it('Save & Close stays in the editor when saving fails', async () => {
@@ -101,7 +111,7 @@ describe('ElpxViewPage save actions', () => {
 
 	it('ignores repeated clicks while a save is in flight', async () => {
 		let finishSave: () => void = () => undefined
-		embedSave.mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
+		embedSave.mockReturnValue(new Promise<boolean>((resolve) => { finishSave = () => resolve(true) }))
 		const page = await openedEditor()
 		const vm = page.vm as unknown as { save: () => Promise<boolean>, saveAndClose: () => Promise<void> }
 
