@@ -116,8 +116,20 @@ final class ViewControllerTest extends TestCase {
 			'writable' => true,
 			'entry' => 'index.html',
 			'grant' => 'read-grant',
+			'grantLifetime' => 3600,
+			'autoRenew' => false,
 		], $this->initialState->states['file']);
 		$this->assertPageStateAndPolicy($response, 'preview');
+	}
+
+	public function testKeepaliveRespectsTheSystemPreference(): void {
+		$this->authenticate();
+		$this->packages->method('getForUserById')->willReturn($this->packageFile());
+		$this->entries->method('viewerEntry')->willReturn('index.html');
+		$this->grants->method('issue')->willReturn('read-grant');
+		$this->config->method('getSystemValueBool')->willReturnCallback(static fn ($key, $default = false) => $default);
+		$this->controller->index(42);
+		self::assertTrue($this->initialState->states['file']['autoRenew']);
 	}
 
 	public function testProvidesFileStateWhenResolvedByPathAndEditorMode(): void {
@@ -166,6 +178,25 @@ final class ViewControllerTest extends TestCase {
 		Util::reset();
 		$empty = $this->controller->index(path: '');
 		$this->assertPageStateAndPolicy($empty, 'preview');
+	}
+
+	public function testRenewsAGrantOnlyForTheSignedInReader(): void {
+		$this->authenticate();
+		$this->grants->expects(self::exactly(2))->method('renew')->with('read-grant', 'alice')->willReturn(true, false);
+		$renewed = $this->controller->renew('read-grant');
+		self::assertSame(Http::STATUS_OK, $renewed->getStatus());
+		self::assertSame(['renewed' => true], $renewed->getData());
+		self::assertSame(Http::STATUS_FORBIDDEN, $this->controller->renew('read-grant')->getStatus());
+	}
+
+	public function testRenewingRequiresASessionAndACsrfToken(): void {
+		$this->session->method('getUser')->willReturn(null);
+		$this->grants->expects(self::never())->method('renew');
+		// Core answers any 401 by sending the whole tab to the login page.
+		self::assertSame(Http::STATUS_FORBIDDEN, $this->controller->renew('read-grant')->getStatus());
+		$attributes = array_map(static fn ($attribute) => $attribute->getName(),
+			(new \ReflectionMethod(ViewController::class, 'renew'))->getAttributes());
+		self::assertSame([\OCP\AppFramework\Http\Attribute\PublicPage::class], $attributes);
 	}
 
 	private function authenticate(): void {

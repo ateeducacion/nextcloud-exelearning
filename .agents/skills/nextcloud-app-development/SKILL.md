@@ -82,7 +82,8 @@ are silent — a provider that throws just yields no thumbnail. So:
   to a temp file for object storage and external mounts. Any new entry reader
   must keep that fallback, or the app breaks on exactly the installs that are
   hardest to debug.
-- Delete temporary copies on error and after the response closes its streams.
+- Delete private temporary copies on error and after the response closes its
+  streams. `PackageArchive` evicts the viewer's reusable copies itself.
 
 ## Strict types and namespace
 

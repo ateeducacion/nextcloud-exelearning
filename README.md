@@ -44,8 +44,14 @@ you trust with the information you enter. External players appear in the
 lesson after the learner activates them.
 
 Share the **Files link**, never the content frame URL. The latter grants read
-access to one file revision for up to an hour. Reload the view after expiry.
+access to one file revision for up to an hour after the view page last renewed
+it. A visible page renews access while session keepalive is enabled. Otherwise
+it asks the learner to continue before the grant expires.
 Removing read permission or updating the file invalidates subsequent requests.
+
+Packages can embed websites from `content/resources/`. On Apache and nginx these stay blank
+until an administrator adds
+[a small header exception](DEVELOPMENT.md#pages-nested-inside-a-package).
 
 **Editing and creation are optional.** With write access and a compatible
 editor, choose **Edit with eXeLearning** or **New eXeLearning resource** in

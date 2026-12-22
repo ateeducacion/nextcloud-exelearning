@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace OCA\ExeLearning\Controller;
 
-use OCA\ExeLearning\Service\PackageArchive;
 use OCA\ExeLearning\Service\PackageResponse;
 use OCA\ExeLearning\Service\ViewerGrant;
 use OCA\ExeLearning\Service\ZipEntryService;
@@ -39,7 +38,7 @@ class AssetController extends Controller {
 		if ($entry === null || ($file = $this->grants->resolve($grant)) === null) {
 			return $missing;
 		}
-		$archive = PackageArchive::open($file);
+		$archive = $this->entries->open($file);
 		if ($archive === null || $archive->zip->numFiles > ZipEntryService::MAX_ENTRIES) {
 			return $missing;
 		}

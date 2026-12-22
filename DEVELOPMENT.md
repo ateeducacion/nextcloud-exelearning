@@ -61,7 +61,11 @@ installation to verify routing, the Files actions and real storage permissions.
    the preview in a new tab. Check the same page, a null opener and an opaque
    content frame. Save a working copy, reopen it and confirm the previous
    revision's content URL returns 404.
-5. Remove the editor or use a clean install with an older one. Check that Files
+5. Open a package whose `index.html` embeds another of its pages. Both should
+   show. Keep the view open for over an hour and open another page of the
+   resource. Then save a new version of the file elsewhere. A notice with
+   Reload should appear within 15 minutes.
+6. Remove the editor or use a clean install with an older one. Check that Files
    still opens the viewer, creation and editing are hidden and the editor
    iframe endpoint returns 404.
 
@@ -147,6 +151,77 @@ into the first 8 KiB of HTML on the wire and uses `AssetResponse::plan` for
 GET, HEAD, conditional reads and byte ranges. Streaming keeps the archive
 open until the last chunk. Only the editor downloads the original project.
 
+### Keeping the grant alive
+
+The read grant lasts one hour. Replacing the iframe URL discards the
+learner's progress, so a visible viewer can renew the same grant by posting
+to `/view/renew` with the user's session and a CSRF token. With
+[`session_keepalive`](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/config_sample_php_parameters.html#session-keepalive)
+enabled, the page asks every 15 minutes. Otherwise it asks the learner to
+continue during the last 15 minutes. Hidden tabs make no automatic requests.
+
+The server checks the original user, expiry, current read access and
+revision on every renewal. A lapsed grant cannot be reactivated. The
+new expiry is stored in a per-grant user preference and old entries are
+removed when a new grant is issued. A missing session receives 403 to
+avoid a login redirect. The viewer warns on rejection or expiry and keeps
+the current page open until the learner decides to reload.
+
+### Packages on nonlocal storage
+
+ZIP files need random access, and `getLocalFile()` downloads the whole file
+when the storage is not local. The viewer keeps one copy per instance, file ID and ETag
+in Nextcloud's temporary directory (`tempdirectory`), readable only by the PHP
+user. A complete copy appears through an atomic rename. Grants and permissions
+are still checked on every request before the copy is looked up.
+
+The cache holds up to 1 GiB per instance on each server. The least recently used go first when a
+new one needs room. Those idle for an hour go when anyone next views a package
+on nonlocal storage on that server. Nextcloud's cron also deletes them, but only
+if it sees the same temporary directory as the web server. It does not with a
+separate cron container, systemd's `PrivateTmp` or cron on another node, where a
+copy can outlive the file until that next view.
+Thumbnails and packages encrypted at rest never use this shared copy and are
+downloaded each time, so no plaintext stays on disk.
+
+### Pages nested inside a package
+
+A course can embed a website from `content/resources/`. Only HTML files
+in that directory omit `frame-ancestors` and remove the PHP response's
+`X-Frame-Options`. Their parent has an opaque origin. Someone with the
+grant can also frame those files on another site. Their response sandbox
+still applies. The course entry point and navigation pages retain the
+original framing policy.
+
+PHP cannot remove headers that the web server adds. Nextcloud's `.htaccess`
+does this on Apache with `mod_headers`, and so does its nginx example. Nested
+pages stay blank there until an administrator adds an exception. Include the
+web root in the pattern if Nextcloud is not at the root of the site. Add the
+exception in the Apache virtual host, not in `.htaccess`, which updates rewrite:
+
+```apache
+<If "%{THE_REQUEST} =~ m#^(GET|HEAD) (/index\.php)?/apps/exelearning/content/[a-zA-Z0-9_-]+/content/resources/[^? ]+\.html?([? ]|$)#i">
+    Header onsuccess unset X-Frame-Options
+    Header always unset X-Frame-Options
+</If>
+```
+
+On nginx, define the map in the `http` block and use it in the existing
+`add_header`. nginx omits a header with an empty value:
+
+```nginx
+map $request_uri $exelearning_frame_options {
+    default "SAMEORIGIN";
+    "~*^(/index\.php)?/apps/exelearning/content/[a-z0-9_-]+/content/resources/[^?]+\.html?(\?|$)" "";
+}
+# In the server block, instead of the fixed value:
+add_header X-Frame-Options $exelearning_frame_options always;
+```
+
+Check the reverse proxy too. The course's `index.html` should retain
+`X-Frame-Options: SAMEORIGIN`. A website under `content/resources/`
+should omit that header on its HTML responses.
+
 ### Updating shared code
 
 The PHP runtime and its license are embedded from
@@ -194,7 +269,7 @@ For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ate
 with the pinned player, host save confirmation and Ctrl/Cmd+S routed to Nextcloud, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=e67cb4423ab419542679adf05cf2c18dfc93d9e2
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=332ab362000c28cbafd77d6fc48ce9ec8faafcf0
 make check-editor
 ```
 
@@ -238,7 +313,8 @@ editor's bytes and never parses `content.xml`.
   Non-HTML responses carry a script-free sandbox even when opened directly.
 - A signed-in user must have read access to open the view. A frame cannot
   depend on cookies. Its encrypted bearer URL delegates read access to one
-  user, file ID and ETag for up to 60 minutes. Every request rechecks expiry,
+  user, file ID and ETag for up to 60 minutes after it was issued or last
+  [renewed](#keeping-the-grant-alive). Every request rechecks expiry,
   the account, file visibility, permissions, size and revision. Only the
   authenticated editor can save. Public-link viewing is outside this flow.
 - Anyone with the content URL can read entries in that revision, even after
@@ -251,12 +327,17 @@ editor's bytes and never parses `content.xml`.
 
 ## Known limitations
 
-- Reload the view after the grant expires or the file changes.
+- Reload the view after the file changes, or when a notice says that the grant
+  could not be renewed.
+- Pages nested inside a package need a
+  [web server exception](#pages-nested-inside-a-package) on Apache and nginx.
+  Other files framed by a package page, such as SVG or text, stay blocked.
 - The demo blueprint sets `exelearning.playground`. Chromium sends opaque
   frame navigations past the virtual server to GitHub Pages. The demo
   therefore withholds content grants and explains how to use a real server.
   Keep both sandboxes in place when retesting future Playground versions.
-- A ZIP on nonlocal storage may need a temporary local copy for each request.
+- A ZIP on nonlocal storage needs a [local copy](#packages-on-nonlocal-storage),
+  which delays the first page.
   Stored media supports efficient seeking where PHP exposes a seekable stream.
   Deflated entries may require reading and discarding the preceding bytes.
   Memory stays bounded during delivery. Editing still loads the whole archive.
@@ -319,6 +400,11 @@ MIME refresh — only the icon and the default action lookup change.
 
 Reopen the file from Files. Check read permission and whether its revision
 changed. Proxies must preserve the grant and nested path segments.
+
+### A page inside the resource is blank
+
+If the browser console mentions `X-Frame-Options`, add the
+[web server exception](#pages-nested-inside-a-package).
 
 ### `exelearning-main.mjs` is missing
 

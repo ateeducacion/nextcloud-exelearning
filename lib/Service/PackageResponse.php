@@ -62,6 +62,7 @@ final class PackageResponse extends Response implements ICallbackResponse {
 	];
 
 	private string $prefix = '';
+	private bool $embedded = false;
 	private int $offset;
 	private int $length;
 
@@ -89,7 +90,11 @@ final class PackageResponse extends Response implements ICallbackResponse {
 			$size += strlen($this->prefix) - strlen($intro);
 			// WebKit needs the explicit package directory for fetch() in opaque documents.
 			$index = $urls->linkToRouteAbsolute('exelearning.asset.fetch', ['grant' => $grant, 'path' => 'index.html']);
+			$this->embedded = str_starts_with($entry, 'content/resources/');
 			$policy = self::documentPolicy(substr($index, 0, (int)strrpos($index, '/') + 1));
+			if (!$this->embedded) {
+				$policy .= "; frame-ancestors 'self'";
+			}
 		}
 		$etag = hash('sha256', $revision . "\0" . $entry . "\0" . $this->prefix);
 		$plan = AssetResponse::plan($size, $etag, $request->getHeader('Range') ?: null,
@@ -126,11 +131,15 @@ final class PackageResponse extends Response implements ICallbackResponse {
 			"style-src 'self' 'unsafe-inline'", "font-src 'self' data:", "worker-src 'self' blob:",
 			"img-src 'self' data: blob: https:", "media-src 'self' data: blob: https:",
 			"connect-src 'self' " . $package,
-			"frame-src 'self'", "frame-ancestors 'self'",
+			"frame-src 'self'",
 		]);
 	}
 
 	public function callback(IOutput $output): void {
+		// An opaque course page cannot match SAMEORIGIN. See DEVELOPMENT.md for web server headers.
+		if ($this->embedded) {
+			header_remove('X-Frame-Options');
+		}
 		try {
 			$length = $this->length;
 			$offset = $this->offset;

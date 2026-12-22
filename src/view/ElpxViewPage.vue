@@ -62,6 +62,8 @@
 				:key="'preview-' + file.id"
 				:entry="file.entry"
 				:grant="file.grant"
+				:grant-lifetime="file.grantLifetime"
+				:auto-renew="file.autoRenew"
 				:filename="file.name"
 				:can-migrate="canEdit"
 				@migrate-in-editor="switchToEditor" />
@@ -92,6 +94,9 @@ import EditorEmbed from './EditorEmbed.vue'
 export interface InitialFile {
 	entry: string | null
 	grant: string | null
+	/** Seconds that a new or renewed grant lasts. */
+	grantLifetime: number
+	autoRenew: boolean
 	id: number
 	name: string
 	path: string

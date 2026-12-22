@@ -18,7 +18,7 @@ const EditorEmbedStub = defineComponent({
 function mountEditor() {
 	return mount(ElpxViewPage, {
 		props: {
-			file: { id: 7, name: 'lesson.elpx', path: '/lesson.elpx', mtime: 0, etag: 'e', writable: true, entry: null, grant: null },
+			file: { id: 7, name: 'lesson.elpx', path: '/lesson.elpx', mtime: 0, etag: 'e', writable: true, entry: null, grant: null, grantLifetime: 3600, autoRenew: true },
 			editorAvailable: true,
 			initialMode: 'editor',
 		},

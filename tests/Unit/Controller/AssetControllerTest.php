@@ -24,6 +24,7 @@ final class AssetControllerTest extends TestCase {
 	private string $media;
 
 	protected function setUp(): void {
+		$GLOBALS['removedHeaders'] = [];
 		$this->grants = $this->createMock(ViewerGrant::class);
 		$this->file = $this->createMock(File::class);
 		$this->file->method('getEtag')->willReturn('rev42');
@@ -38,6 +39,7 @@ final class AssetControllerTest extends TestCase {
 		$zip->addFromString('index.html', '<!doctype html><head><title>Lesson</title></head>' . $this->media);
 		$zip->addFromString('html/page.htm', '<!doctype html><p>Lesson</p>');
 		$zip->addFromString('bare.html', 'Lesson');
+		$zip->addFromString('content/resources/site/index.html', 'Embedded website');
 		$zip->addFromString('img/heart.svg', '<svg/>');
 		$zip->addFromString('data.bin', 'data');
 		$zip->addFromString('module.mjs', 'export {}');
@@ -47,6 +49,10 @@ final class AssetControllerTest extends TestCase {
 			public function __construct(
 				private string $path,
 			) {
+			}
+
+			public function isLocal(): bool {
+				return true;
 			}
 
 			public function getLocalFile(): string {
@@ -114,7 +120,7 @@ final class AssetControllerTest extends TestCase {
 			$csp = $headers['Content-Security-Policy'];
 			self::assertStringContainsString('sandbox allow-scripts allow-forms allow-downloads;', $csp);
 			self::assertStringNotContainsString('allow-same-origin', $csp);
-			self::assertStringContainsString("frame-src 'self';", $csp);
+			self::assertStringContainsString("; frame-src 'self'", $csp);
 			self::assertStringContainsString("connect-src 'self' https://nc.test/cloud/index.php/apps/exelearning/content/grant/;", $csp);
 			$html = $this->body($response);
 			self::assertSame((string)strlen($html), $headers['Content-Length']);
@@ -136,6 +142,23 @@ final class AssetControllerTest extends TestCase {
 		self::assertSame($mime, $response->getHeaders()['Content-Type']);
 		self::assertStringStartsWith("sandbox; default-src 'none'", $response->getHeaders()['Content-Security-Policy']);
 		self::assertSame($value, $this->body($response));
+	}
+
+	public function testOnlyEmbeddedWebsitesCanBeFramedByAnOpaquePackagePage(): void {
+		$this->grants->method('resolve')->willReturn($this->file);
+		$page = $this->fetch('content/resources/site/index.html');
+		self::assertStringStartsWith('sandbox allow-scripts ', $page->getHeaders()['Content-Security-Policy']);
+		self::assertStringNotContainsString('frame-ancestors', $page->getHeaders()['Content-Security-Policy']);
+		$this->body($page);
+		self::assertSame(['X-Frame-Options'], $GLOBALS['removedHeaders']);
+
+		$GLOBALS['removedHeaders'] = [];
+		foreach (['index.html', 'html/page.htm', 'img/heart.svg', 'data.bin', 'empty.txt'] as $entry) {
+			$asset = $this->fetch($entry);
+			self::assertStringContainsString("frame-ancestors 'self'", $asset->getHeaders()['Content-Security-Policy']);
+			$this->body($asset);
+		}
+		self::assertSame([], $GLOBALS['removedHeaders']);
 	}
 
 	public static function assets(): iterable {

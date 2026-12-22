@@ -61,7 +61,10 @@ MP4. A read-only share served the same entry before revocation and returned
 ## Decision
 
 Use an encrypted read grant bound to the account, file ID, ETag and expiry.
-Issue it only for an authorized and validated ZIP. Resolve it through the
+Issue it only for an authorized and validated ZIP. While the view page is visible
+it can extend an active grant through the user's session, because a new URL would
+reload the frame and lose activity state. The new expiry is a user preference,
+so the app still needs no table. Resolve the grant through the
 user's folder on every request. Use the shared HTTP response planner and
 stream through Nextcloud's output callback. Keep the iframe and HTTP sandbox
 without `allow-same-origin`. Only the trusted host creates supported external
@@ -78,9 +81,14 @@ authenticated editor flow. The editor owns local previews and their tabs.
 
 ### Negative
 
-- Each asset requires a server request. Nonlocal storage may require a temporary
-  copy. Seeking in compressed entries can require sequential decompression.
-- After one hour the user must reopen the resource to request fresh URLs.
+- Each asset requires a server request. Nonlocal storage requires a private,
+  bounded copy per revision in the temporary directory. Seeking in compressed
+  entries can require sequential decompression.
+- With session keepalive a visible page writes a user preference every
+  15 minutes. Otherwise renewal requires a click. An expired grant requires
+  a reload.
+- HTML pages under `content/resources/` need a web server exception wherever the server
+  itself sends `X-Frame-Options`, because no value admits an opaque parent.
 
 ### Neutral
 

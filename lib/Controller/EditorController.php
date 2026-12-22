@@ -159,8 +159,9 @@ class EditorController extends Controller {
 			. "script-src-elem 'self' 'unsafe-inline' data: blob:; "
 			. "style-src 'self' 'unsafe-inline' data:; "
 			. "style-src-elem 'self' 'unsafe-inline' data:; "
-			. "img-src 'self' data: blob:; "
-			. "media-src 'self' data: blob:; "
+			// The preview is a data: document that inherits this policy.
+			. "img-src 'self' data: blob: https:; "
+			. "media-src 'self' data: blob: https:; "
 			. "font-src 'self' data:; "
 			. "connect-src 'self' data: blob:; "
 			. "frame-src 'self' blob: data: " . implode(' ', PackageResponse::PLAYER_ORIGINS) . '; '

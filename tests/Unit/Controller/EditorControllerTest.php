@@ -159,6 +159,11 @@ final class EditorControllerTest extends TestCase {
 		self::assertSame('<html>prepared</html>', $response->getData());
 		self::assertSame('text/html; charset=utf-8', $response->getHeaders()['Content-Type']);
 		self::assertStringContainsString("frame-ancestors 'self'", $response->getHeaders()['Content-Security-Policy']);
+		// The preview is a data: document and inherits this policy, so remote images and media need https: here.
+		$csp = $response->getHeaders()['Content-Security-Policy'];
+		self::assertStringContainsString("; img-src 'self' data: blob: https:;", $csp);
+		self::assertStringContainsString("; media-src 'self' data: blob: https:;", $csp);
+		self::assertSame(2, substr_count($csp, ' https:;'));
 		self::assertSame('nosniff', $response->getHeaders()['X-Content-Type-Options']);
 		self::assertStringContainsString('https://www.youtube-nocookie.com', $response->getHeaders()['Content-Security-Policy']);
 		self::assertSame('strict-origin', $response->getHeaders()['Referrer-Policy']);

@@ -17,8 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The Files viewer streams ZIP entries and video ranges on demand. Author and
   theme scripts run inside an opaque frame, including on direct HTML access.
-  Read links expire after one hour and stop working when the file changes or
-  read access is revoked.
+  Read links last one hour. The visible page renews them automatically when
+  session keepalive is enabled and prompts before expiry otherwise. They stop working when the file changes or read access is revoked.
+- Packages on object or external storage are downloaded once per revision while
+  they are in use, not once per request. The copies are private and limited.
+- HTML websites in `content/resources/` can load. If the web server adds
+  `X-Frame-Options`, as Nextcloud's `.htaccess` does, this needs the
+  [exception described in the development guide](DEVELOPMENT.md#pages-nested-inside-a-package).
+- The editor preview shows images and media from HTTPS sites.
 - The shared player opens supported videos in place. The editor handles its
   own local and detached previews. Editing and creation require write access
   and a compatible editor. Older editors leave the viewer available.

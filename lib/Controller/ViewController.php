@@ -14,6 +14,7 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -94,6 +95,8 @@ class ViewController extends Controller {
 				'writable' => $file->isUpdateable(),
 				'entry' => $entry,
 				'grant' => $grant,
+				'grantLifetime' => ViewerGrant::LIFETIME,
+				'autoRenew' => $grant !== null && $this->config->getSystemValueBool('session_keepalive', true),
 			]);
 		}
 		$this->initialState->provideInitialState('initialMode', $editing ? 'editor' : 'preview');
@@ -113,5 +116,20 @@ class ViewController extends Controller {
 		}
 		$response->setContentSecurityPolicy($csp);
 		return $response;
+	}
+
+	/**
+	 * The open view page keeps its frame's grant valid. The grant is in the body
+	 * so that it stays out of access logs.
+	 *
+	 * Public only so that a missing session gets a 403. Nextcloud's 401 makes its
+	 * frontend leave for the login page, which would lose the learner's progress.
+	 */
+	#[PublicPage]
+	public function renew(string $grant): DataResponse {
+		$user = $this->userSession->getUser();
+		return $user !== null && $this->grants->renew($grant, $user->getUID())
+			? new DataResponse(['renewed' => true])
+			: new DataResponse(['error' => 'Cannot renew'], Http::STATUS_FORBIDDEN);
 	}
 }

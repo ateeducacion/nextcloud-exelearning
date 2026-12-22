@@ -10,6 +10,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
+use OCP\IConfig;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\Security\ICrypto;
@@ -25,6 +26,8 @@ final class ViewerGrantTest extends TestCase {
 	private int $now = 1200;
 	private string $etag = 'revision';
 	private string $payload = '';
+	/** @var array<string, array<string, string>> */
+	private array $preferences = [];
 
 	protected function setUp(): void {
 		$crypto = $this->createMock(ICrypto::class);
@@ -46,7 +49,17 @@ final class ViewerGrantTest extends TestCase {
 		$this->file = $this->createMock(File::class);
 		$this->file->method('getId')->willReturn(42);
 		$this->file->method('getEtag')->willReturnCallback(fn () => $this->etag);
-		$this->grants = new ViewerGrant($crypto, $clock, $this->users, $this->packages);
+		$config = $this->createMock(IConfig::class);
+		$config->method('getUserValue')->willReturnCallback(fn ($uid, $app, $key, $default = '') => $this->preferences[$uid][$key] ?? $default);
+		$config->method('getUserKeys')->willReturnCallback(fn ($uid) => array_keys($this->preferences[$uid] ?? []));
+		$config->method('setUserValue')->willReturnCallback(function ($uid, $app, $key, $value): void {
+			self::assertLessThanOrEqual(64, strlen($key), 'Preference keys are limited to 64 characters');
+			$this->preferences[$uid][$key] = $value;
+		});
+		$config->method('deleteUserValue')->willReturnCallback(function ($uid, $app, $key): void {
+			unset($this->preferences[$uid][$key]);
+		});
+		$this->grants = new ViewerGrant($crypto, $clock, $this->users, $this->packages, $config);
 	}
 
 	public function testGrantsOneRevisionAndChecksTheAccountAndPermissionOnEveryRead(): void {
@@ -85,6 +98,65 @@ final class ViewerGrantTest extends TestCase {
 		$this->now += 3600;
 		$this->users->expects(self::never())->method('get');
 		self::assertNull($this->grants->resolve($grant));
+	}
+
+	private function readable(): void {
+		$this->users->method('get')->willReturn($this->user);
+		$this->user->method('isEnabled')->willReturn(true);
+		$this->packages->method('getForUserById')->willReturnCallback(fn () => $this->file);
+	}
+
+	public function testItsReaderKeepsTheSameGrantAliveAndItLapsesOnceNobodyDoes(): void {
+		$this->readable();
+		$grant = $this->grants->issue($this->file, 'reader');
+		$this->now += 3000;
+		self::assertTrue($this->grants->renew($grant, 'reader'));
+		$this->now += 3599;
+		self::assertSame($this->file, $this->grants->resolve($grant));
+		$this->now += 1;
+		self::assertNull($this->grants->resolve($grant));
+		self::assertFalse($this->grants->renew($grant, 'reader'), 'A lapsed grant cannot be reactivated');
+		self::assertNull($this->grants->resolve($grant));
+	}
+
+	public function testOnlyItsReaderCanRenewTheRevisionTheyCanStillRead(): void {
+		$this->readable();
+		$grant = $this->grants->issue($this->file, 'reader');
+		self::assertFalse($this->grants->renew($grant, 'other'));
+		self::assertFalse($this->grants->renew('Zm9v', 'reader'));
+		$this->etag = 'another-revision';
+		self::assertFalse($this->grants->renew($grant, 'reader'));
+		self::assertSame([], $this->preferences);
+	}
+
+	public function testRevokedReadersCannotRenewAndARenewalDoesNotOutliveTheRevocation(): void {
+		$this->users->method('get')->willReturn($this->user);
+		$this->user->method('isEnabled')->willReturn(true);
+		$allowed = true;
+		$this->packages->method('getForUserById')->willReturnCallback(function () use (&$allowed) {
+			return $allowed ? $this->file : throw new NotPermittedException();
+		});
+		$grant = $this->grants->issue($this->file, 'reader');
+		self::assertTrue($this->grants->renew($grant, 'reader'));
+		$allowed = false;
+		self::assertNull($this->grants->resolve($grant));
+		self::assertFalse($this->grants->renew($grant, 'reader'));
+	}
+
+	public function testANewGrantForgetsLapsedRenewalsAndNothingElse(): void {
+		$this->readable();
+		$grant = $this->grants->issue($this->file, 'reader');
+		$this->grants->renew($grant, 'reader');
+		[$key] = array_keys($this->preferences['reader']);
+		self::assertStringNotContainsString($grant, $key);
+		$lapsed = substr($key, 0, -4) . 'aaaa';
+		$live = substr($key, 0, -4) . 'bbbb';
+		$this->preferences['reader'] += [$lapsed => (string)$this->now, $live => (string)($this->now + 1), 'setting' => '1'];
+		// Two pages that wake together renew together: neither may delete what the other has just stored.
+		$this->grants->renew($grant, 'reader');
+		self::assertArrayHasKey($lapsed, $this->preferences['reader']);
+		$this->grants->issue($this->file, 'reader');
+		self::assertEqualsCanonicalizing([$key, $live, 'setting'], array_keys($this->preferences['reader']));
 	}
 
 	#[DataProvider('invalid')]

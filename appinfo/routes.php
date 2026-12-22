@@ -48,6 +48,11 @@ return [
 			'verb' => 'GET',
 		],
 		[
+			'name' => 'view#renew',
+			'url' => '/view/renew',
+			'verb' => 'POST',
+		],
+		[
 			'name' => 'template#blank',
 			'url' => '/template/blank',
 			'verb' => 'GET',

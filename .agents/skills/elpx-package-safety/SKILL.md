@@ -34,8 +34,12 @@ Full reasoning, options and evidence:
 
 ## Delivery and isolation
 
-- Keep archive, entry count and expansion limits. Keep temporary copies alive
-  through the output callback and dispose of them afterwards.
+- Keep archive, entry count and expansion limits. Keep private temporary copies
+  alive through the output callback and dispose of them afterwards. Reusable
+  copies are for the viewer only, keyed by instance, file ID and ETag, mode 0600 and
+  bounded. Never keep one of an encrypted file.
+- Keep `frame-ancestors 'self'` on course pages. Only HTML under
+  `content/resources/` may have an opaque course page as its parent.
 - Do not extract entries to disk or interpret `content.xml`. Inject the media
   child only in HTML responses. Preserve every byte of the stored file.
 - Keep the iframe and HTTP sandbox in sync without `allow-same-origin`.

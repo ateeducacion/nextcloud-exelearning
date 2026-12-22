@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OCA\ExeLearning\Service;
 
 use OCP\Files\File;
+use OCP\IConfig;
+use OCP\ITempManager;
 use RuntimeException;
 
 /** Inspect the ZIP directory and open named entries without interpreting editor data. */
@@ -25,7 +27,17 @@ class ZipEntryService {
 	public function __construct(
 		private readonly int $maxEntries = self::MAX_ENTRIES,
 		private readonly int $maxUncompressedSizeBytes = self::MAX_UNCOMPRESSED_SIZE_BYTES,
+		private readonly ?ITempManager $temp = null,
+		private readonly ?IConfig $config = null,
 	) {
+	}
+
+	/**
+	 * Open a package for the viewer, which reads many entries in separate
+	 * requests. The caller must have checked read access to `$file`.
+	 */
+	public function open(File $file): ?PackageArchive {
+		return PackageArchive::open($file, $this->temp?->getTempBaseDir(), $this->config?->getSystemValueString('instanceid'));
 	}
 
 	/**
@@ -81,7 +93,7 @@ class ZipEntryService {
 	 * @return 'index.html'|'index.htm'|'legacy'|null
 	 */
 	public function viewerEntry(File $file): ?string {
-		$archive = PackageArchive::open($file);
+		$archive = $this->open($file);
 		if ($archive === null || $archive->zip->numFiles > $this->maxEntries) {
 			return null;
 		}

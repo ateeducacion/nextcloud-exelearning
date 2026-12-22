@@ -1,5 +1,19 @@
 <template>
 	<div class="exelearning-viewer">
+		<div v-if="lapsed" class="exelearning-viewer__lapsed" role="alert">
+			<p>
+				{{ t('exelearning', 'Nextcloud could not keep this preview active. Pages and media may stop loading. Reloading starts the resource from the beginning.') }}
+			</p>
+			<button type="button" class="exelearning-viewer__legacy-action" @click="reload">
+				{{ t('exelearning', 'Reload') }}
+			</button>
+		</div>
+		<div v-else-if="promptRenewal" class="exelearning-viewer__lapsed" role="status">
+			<p>{{ t('exelearning', 'Preview access will expire soon. Continue to keep your current position.') }}</p>
+			<button type="button" class="exelearning-viewer__legacy-action" @click="renew">
+				{{ t('exelearning', 'Continue preview') }}
+			</button>
+		</div>
 		<div class="exelearning-viewer__frame-slot">
 			<iframe v-if="src"
 				ref="frame"
@@ -39,6 +53,7 @@
 
 <script lang="ts" setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import axios, { isAxiosError } from '@nextcloud/axios'
 import { translate as t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 
@@ -47,6 +62,8 @@ import ViewerError from './ViewerError.vue'
 const props = defineProps<{
 	entry: string | null
 	grant: string | null
+	grantLifetime: number
+	autoRenew: boolean
 	filename: string
 	canMigrate: boolean
 }>()
@@ -73,13 +90,76 @@ declare global {
 	}
 }
 
+/*
+ * A new URL would reload the frame and lose the learner's progress, so this
+ * page asks for more time for the grant the frame already has.
+ */
+const lapsed = ref(false)
+const promptRenewal = ref(false)
+let renewedAt = Date.now()
+let renewing = false
+let timer: number | undefined
+
+/** Never turn a background tab into a session heartbeat. */
+function checkGrant(): void {
+	if (document.hidden || renewing) return
+	// Timers can be suspended while the computer sleeps.
+	const age = Math.abs(Date.now() - renewedAt) / 1000
+	if (age >= props.grantLifetime) {
+		stopRenewing()
+		lapsed.value = true
+	} else if (!props.autoRenew) {
+		promptRenewal.value = age >= props.grantLifetime * 0.75
+	} else if (age >= props.grantLifetime / 4) {
+		void renew()
+	}
+}
+
+/** Extend the current grant without navigating the course. */
+async function renew(): Promise<void> {
+	if (renewing) return
+	renewing = true
+	const now = Date.now()
+	try {
+		const { data } = await axios.post(generateUrl('/apps/exelearning/view/renew'), { grant: props.grant }, { timeout: 30_000 })
+		// A redirect, to a second factor for example, ends in a page with status 200.
+		if (data?.renewed !== true) throw new Error('Not renewed')
+		renewedAt = now
+		promptRenewal.value = false
+	} catch (error) {
+		const status = isAxiosError(error) ? error.response?.status : undefined
+		if (status === 401 || status === 403) {
+			stopRenewing()
+			lapsed.value = true
+		}
+	} finally {
+		renewing = false
+	}
+}
+
+/** Stop asking: the viewer closed or Nextcloud refused. */
+function stopRenewing(): void {
+	window.clearInterval(timer)
+	document.removeEventListener('visibilitychange', checkGrant)
+}
+
+/** Request a fresh grant along with the page. */
+function reload(): void {
+	window.location.reload()
+}
+
 let player: Player | undefined
 onMounted(() => {
 	if (frame.value) {
 		player = window.exeExternalMediaHost.attach(frame.value, { inline: true, policy: { strict: true } })
+		timer = window.setInterval(checkGrant, 30_000)
+		document.addEventListener('visibilitychange', checkGrant)
 	}
 })
-onBeforeUnmount(() => player?.detach())
+onBeforeUnmount(() => {
+	player?.detach()
+	stopRenewing()
+})
 </script>
 
 <style>
@@ -90,6 +170,15 @@ onBeforeUnmount(() => player?.detach())
 	height: 100%;
 	min-height: 60vh;
 	background: var(--color-main-background, #fff);
+}
+.exelearning-viewer__lapsed {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	padding: 0.5rem 1rem;
+	border-bottom: 1px solid var(--color-border, #ddd);
+	color: var(--color-main-text, #222);
 }
 .exelearning-viewer__frame-slot {
 	flex: 1;

@@ -44,7 +44,17 @@ if (!interface_exists('OCP\\AppFramework\\Bootstrap\\IBootstrap', false)) {
 	');
 }
 if (!interface_exists('OCP\\IConfig', false)) {
-	eval('namespace OCP; interface IConfig { public function getSystemValueBool(string $key, bool $default = false): bool; }');
+	eval('
+		namespace OCP;
+		interface IConfig {
+			public function getSystemValueBool(string $key, bool $default = false): bool;
+			public function getSystemValueString(string $key, string $default = ""): string;
+			public function setUserValue($userId, $appName, $key, $value, $preCondition = null);
+			public function getUserValue($userId, $appName, $key, $default = "");
+			public function getUserKeys($userId, $appName);
+			public function deleteUserValue($userId, $appName, $key);
+		}
+	');
 }
 if (!interface_exists('OCP\\IRequest', false)) {
 	eval('
@@ -197,6 +207,7 @@ if (!interface_exists('OCP\\Files\\File', false)) {
 			public function getMTime();
 			public function getEtag();
 			public function isUpdateable();
+			public function isEncrypted();
 			public function getParent();
 			public function move($target);
 			public function putContent($data);
@@ -287,6 +298,16 @@ if (!class_exists('OCP\\Util', false)) {
 	');
 }
 
+if (!interface_exists('OCP\\ITempManager', false)) {
+	eval('namespace OCP; interface ITempManager { public function getTempBaseDir(); }');
+}
+// The CLI has no response headers: record what the streamed response removes.
+if (!function_exists('OCA\\ExeLearning\\Service\\header_remove')) {
+	eval('
+		namespace OCA\\ExeLearning\\Service;
+		function header_remove(?string $name = null): void { $GLOBALS["removedHeaders"][] = $name; }
+	');
+}
 if (!interface_exists('OCP\\IUserManager', false)) {
 	eval('namespace OCP; interface IUserManager { public function get(string $uid); }');
 }
