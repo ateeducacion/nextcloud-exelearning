@@ -36,10 +36,12 @@ final class PackageArchive {
 			$prefix = $copies . '/' . self::COPY_PREFIX . hash('sha256', $instance) . '_';
 			$copy = $prefix . hash('sha256', $file->getId() . "\0" . $etag);
 			if (self::isOurs($copy)) {
+				// Every asset of a page comes through here. One request a minute is enough to keep the copy and sweep the rest.
+				$due = (int)@filemtime($copy) <= time() - 60;
 				// Keeps it from eviction. Can leave an empty file if it was evicted just now.
-				@touch($copy);
+				$due && @touch($copy);
 				if ($zip->open($copy, ZipArchive::RDONLY) === true && $zip->numFiles > 0) {
-					self::evict($prefix);
+					$due && self::evict($prefix);
 					return new self($zip);
 				}
 			}

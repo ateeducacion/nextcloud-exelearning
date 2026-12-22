@@ -381,10 +381,17 @@ final class ZipEntryServiceTest extends TestCase {
 			file_put_contents($idle, 'x');
 			touch($idle, time() - 7200);
 			clearstatcache();
+			// Every asset of a page reuses the copy. Only the first in a minute looks at the others.
+			self::assertSame('ok', $this->page($service, $file));
+			self::assertFileExists($idle);
+			touch($seed, time() - 61);
+			clearstatcache();
 			self::assertSame('ok', $this->page($service, $file));
 			self::assertSame(1, $downloads);
 			self::assertFileDoesNotExist($idle);
 			self::assertFileExists($seed);
+			clearstatcache();
+			self::assertGreaterThan(time() - 60, filemtime($seed));
 		});
 	}
 
