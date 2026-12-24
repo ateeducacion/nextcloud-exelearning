@@ -63,8 +63,8 @@ protocol, the iframe boot HTML pattern). Remove everything Drive-specific.
 - Validate ZIP names with `ZipEntryService::normalizeEntry`. Return canonical
   names unchanged and reject all others. Keep the tests in
   `tests/fixtures/entry-path-vectors.json` in sync with `ADR-96-01`.
-- Keep the PHP delivery library and external media artifacts byte-identical
-  to their pinned sources. See [the update procedure](DEVELOPMENT.md#updating-shared-code).
+- Keep the external media artifacts byte-identical to their pinned source.
+  See [the update procedure](DEVELOPMENT.md#updating-shared-code).
 
 ## Architecture decision records
 
@@ -153,7 +153,8 @@ seen them pass.
 - `src/editor/*` — optional editor scaffold using the upstream embedding
   protocol; safe to ignore unless touching the editor.
 - `js/exe_external_media/` — pinned viewer host and child scripts.
-- `lib/ContentDelivery/` — embedded HTTP range and conditional response planner.
+- `lib/ContentDelivery/` — HTTP range and conditional response planner. The
+  WordPress and Omeka S plugins keep the same class and test.
 - `lib/AppInfo/Application.php` — app bootstrap, init script, preview
   provider registration.
 - `lib/Controller/*` — HTTP boundary, one controller per concern.

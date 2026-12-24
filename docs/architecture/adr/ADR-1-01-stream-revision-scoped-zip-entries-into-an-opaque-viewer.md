@@ -65,7 +65,7 @@ Issue it only for an authorized and validated ZIP. While the view page is visibl
 it can extend an active grant through the user's session, because a new URL would
 reload the frame and lose activity state. The new expiry is a user preference,
 so the app still needs no table. Resolve the grant through the
-user's folder on every request. Use the shared HTTP response planner and
+user's folder on every request. Plan the HTTP response with `AssetResponse` and
 stream through Nextcloud's output callback. Keep the iframe and HTTP sandbox
 without `allow-same-origin`. Only the trusted host creates supported external
 players. Pass the original project to a compatible editor through the
@@ -119,4 +119,4 @@ shipping an editor-enabled build.
 - [HTTP sandbox](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/sandbox)
 - [ZIP entry path decision](ADR-96-01-validate-entry-paths-instead-of-rewriting-them.md)
 - [Read grant](../../../lib/Service/ViewerGrant.php) and [response](../../../lib/Service/PackageResponse.php)
-- [Shared response planner](https://github.com/ateeducacion/exelearning-content-delivery/tree/bbf35dbbeb66c4834ebbae8dcf414d0d56bfbe1f)
+- [Response planner](../../../lib/ContentDelivery/AssetResponse.php)

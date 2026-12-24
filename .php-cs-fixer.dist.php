@@ -36,8 +36,8 @@ if (!class_exists(\Nextcloud\CodingStandard\Config::class)) {
 $config = new \Nextcloud\CodingStandard\Config();
 $config
 	->getFinder()
-	// Embedded byte-for-byte from exelearning-content-delivery.
-	->notPath('ContentDelivery/AssetResponse.php')
+	// The same class and test as in the WordPress and Omeka S plugins, in their style.
+	->notPath('ContentDelivery')
 	->notPath('build')
 	->notPath('dist')
 	->notPath('exelearning')

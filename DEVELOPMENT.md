@@ -224,15 +224,9 @@ should omit that header on its HTML responses.
 
 ### Updating shared code
 
-The PHP runtime and its license are embedded from
-[exelearning-content-delivery](https://github.com/ateeducacion/exelearning-content-delivery/tree/bbf35dbbeb66c4834ebbae8dcf414d0d56bfbe1f).
-With that revision checked out next to this app, verify the copy with
+The WordPress and Omeka S plugins keep the same `AssetResponse` class and test.
+Carry any fix to them.
 
-```sh
-php ../exelearning-content-delivery/tools/embed.php ExeLearningNextcloud lib/ContentDelivery --check
-```
-
-Omit `--check` only to refresh the copy. Update the source revision above.
 Copy the host, child, manifest and `verify.mjs` together from the
 [reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/5a3156e9d388f277a70261aeef7b05c5f9afe04f/public/app/common/exe_external_media/dist).
 Update the independently reviewed build hash in `Makefile` and run

@@ -6,7 +6,14 @@ namespace ExeLearningNextcloud\ContentDelivery;
 
 use InvalidArgumentException;
 
-/** Decide what bytes a host may send for an already authorised, immutable asset. */
+/**
+ * Decide what bytes a host may send for an already authorised, immutable asset.
+ *
+ * The WordPress, Omeka S and Nextcloud plugins keep the same class and test. Carry
+ * any fix to the other two, and keep it working on PHP 8.0, the WordPress minimum.
+ *
+ * @license GPL-3.0-or-later
+ */
 final class AssetResponse
 {
     /** @return array{status:int, headers:array<string,string>, offset:int, length:int} */
@@ -52,7 +59,8 @@ final class AssetResponse
     }
 
     /**
-     * Send only the selected bytes of a host-resolved local file, after the host sends headers.
+     * Send only the selected bytes of a host-resolved local file, after the host sends headers
+     * and ends its output buffers: an open one can load the whole range into memory.
      * @param array{offset:int, length:int} $plan
      */
     public static function stream(string $file, array $plan): bool

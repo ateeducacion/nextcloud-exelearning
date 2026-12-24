@@ -23,7 +23,6 @@ node_modules                export-ignore
 
 js/exe_external_media/*     text eol=lf
 js/embedding/*              text eol=lf export-ignore
-lib/ContentDelivery/*       text eol=lf
 
 # Frontend sources are compiled. Keep the two runtime bundles and manifest in js/.
 /src                        export-ignore

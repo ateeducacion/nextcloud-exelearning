@@ -129,17 +129,6 @@ jobs:
           npm ci
           composer install --prefer-dist --no-progress
 
-      - name: Check out the reviewed Content Delivery source
-        uses: actions/checkout@v7
-        with:
-          repository: ateeducacion/exelearning-content-delivery
-          ref: bbf35dbbeb66c4834ebbae8dcf414d0d56bfbe1f
-          persist-credentials: false
-          path: vendor/content-delivery-source
-
-      - name: Verify the embedded PHP helper and license
-        run: php vendor/content-delivery-source/tools/embed.php ExeLearningNextcloud lib/ContentDelivery --check
-
       - name: Run frontend coverage
         run: npm run test:coverage
 
