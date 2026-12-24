@@ -101,11 +101,6 @@ class ViewController extends Controller {
 		}
 		$this->initialState->provideInitialState('initialMode', $editing ? 'editor' : 'preview');
 
-		if ($grant !== null) {
-			Util::addScript(Application::APP_ID, 'exe_external_media/exe-external-media-host.min');
-		}
-		Util::addScript(Application::APP_ID, 'exelearning-view');
-
 		$response = new TemplateResponse(Application::APP_ID, 'view', [], TemplateResponse::RENDER_AS_USER);
 		$response->addHeader('Cache-Control', 'private, no-store');
 		$csp = new ContentSecurityPolicy();
@@ -115,6 +110,20 @@ class ViewController extends Controller {
 			$csp->addAllowedFrameDomain($origin);
 		}
 		$response->setContentSecurityPolicy($csp);
+
+		if ($grant !== null) {
+			Util::addScript(Application::APP_ID, 'exe_external_media/exe-external-media-host.min');
+			// Nextcloud keeps fullscreen and autoplay to its own origin. The course frame has
+			// none, so only the wildcard lets a game in it, or a player over it, use fullscreen.
+			$features = $response->getFeaturePolicy();
+			$features->addAllowedFullScreenDomain('*');
+			// A player is another origin. Without its name here Chrome refuses the start that
+			// follows the learner's Start, and the learner has to press Play as well.
+			foreach (PackageResponse::PLAYER_ORIGINS as $origin) {
+				$features->addAllowedAutoplayDomain($origin);
+			}
+		}
+		Util::addScript(Application::APP_ID, 'exelearning-view');
 		return $response;
 	}
 

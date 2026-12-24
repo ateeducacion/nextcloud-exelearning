@@ -34,6 +34,9 @@ describe('ElpxViewer', () => {
 		expect(frame.attributes('title')).toBe(props.filename)
 		expect(frame.attributes('sandbox')).toBe('allow-scripts allow-forms allow-downloads')
 		expect(frame.attributes('referrerpolicy')).toBe('no-referrer')
+		// allowfullscreen reaches the isolated course by itself. Chrome warns when allow names fullscreen beside it.
+		expect(frame.attributes()).toHaveProperty('allowfullscreen')
+		expect(frame.attributes()).not.toHaveProperty('allow')
 		expect(frame.attributes()).not.toHaveProperty('srcdoc')
 		expect(attach).toHaveBeenCalledOnce()
 		expect(attach).toHaveBeenCalledWith(frame.element, { inline: true, policy: { strict: true } })

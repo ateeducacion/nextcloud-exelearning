@@ -117,6 +117,8 @@ final class AssetControllerTest extends TestCase {
 			self::assertSame('*', $headers['Access-Control-Allow-Origin']);
 			self::assertArrayNotHasKey('Access-Control-Allow-Credentials', $headers);
 			self::assertStringContainsString('no-store', $headers['Cache-Control']);
+			// A game's fullscreen button needs it in the page's own policy, whatever the frame allows.
+			self::assertSame('camera=(), microphone=(), geolocation=(), payment=(), fullscreen=(self)', $headers['Permissions-Policy']);
 			$csp = $headers['Content-Security-Policy'];
 			self::assertStringContainsString('sandbox allow-scripts allow-forms allow-downloads;', $csp);
 			self::assertStringNotContainsString('allow-same-origin', $csp);

@@ -8,7 +8,6 @@ use OCA\ExeLearning\AppInfo\Application;
 use OCA\ExeLearning\Controller\ViewController;
 use OCA\ExeLearning\Service\EditorAssetService;
 use OCA\ExeLearning\Service\ElpxPackageService;
-use OCA\ExeLearning\Service\PackageResponse;
 use OCA\ExeLearning\Service\ViewerGrant;
 use OCA\ExeLearning\Service\ZipEntryService;
 use OCP\AppFramework\Http;
@@ -219,8 +218,9 @@ final class ViewControllerTest extends TestCase {
 	private function assertPageStateAndPolicy(object $response, string $mode): void {
 		self::assertSame(Http::STATUS_OK, $response->getStatus());
 		self::assertSame($mode, $this->initialState->states['initialMode']);
+		$framesCourse = isset($this->initialState->states['file']['grant']);
 		$scripts = [];
-		if (isset($this->initialState->states['file']['grant'])) {
+		if ($framesCourse) {
 			$scripts[] = [Application::APP_ID, 'exe_external_media/exe-external-media-host.min'];
 		}
 		$scripts[] = [Application::APP_ID, 'exelearning-view'];
@@ -230,7 +230,20 @@ final class ViewControllerTest extends TestCase {
 		self::assertSame([], $policy->workerSrc);
 		self::assertSame([], $policy->scriptDomains);
 		self::assertSame([], $policy->connectDomains);
-		self::assertSame(["'self'", ...PackageResponse::PLAYER_ORIGINS], $policy->frameDomains);
+		// Every origin the shared host builds a player address from.
+		$players = [
+			'https://www.youtube-nocookie.com',
+			'https://player.vimeo.com',
+			'https://www.dailymotion.com',
+			'https://geo.dailymotion.com',
+			'https://mediateca.educa.madrid.org',
+		];
+		self::assertSame(["'self'", ...$players], $policy->frameDomains);
+		// Only a page that frames a course widens Nextcloud's defaults. The course frame has no
+		// origin, so the wildcard is the one form that reaches its games. Each player may start its video.
+		$features = $response->getFeaturePolicy();
+		self::assertSame($framesCourse ? ["'self'", '*'] : ["'self'"], $features->fullscreenDomains);
+		self::assertSame($framesCourse ? ["'self'", ...$players] : ["'self'"], $features->autoplayDomains);
 	}
 }
 

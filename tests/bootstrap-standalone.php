@@ -129,6 +129,18 @@ if (!class_exists('OCP\\AppFramework\\Http\\ContentSecurityPolicy', false)) {
 			public function addAllowedConnectDomain(string $domain): void { $this->connectDomains[] = $domain; }
 			public function addAllowedFrameDomain(string $domain): void { $this->frameDomains[] = $domain; }
 		}
+		// As in Nextcloud: a plain response starts from a policy that denies everything,
+		// a template response from one that keeps autoplay and fullscreen to its own origin.
+		class EmptyFeaturePolicy {
+			public array $autoplayDomains = [];
+			public array $fullscreenDomains = [];
+			public function addAllowedAutoplayDomain(string $domain): self { $this->autoplayDomains[] = $domain; return $this; }
+			public function addAllowedFullScreenDomain(string $domain): self { $this->fullscreenDomains[] = $domain; return $this; }
+		}
+		class FeaturePolicy extends EmptyFeaturePolicy {
+			public array $autoplayDomains = ["\'self\'"];
+			public array $fullscreenDomains = ["\'self\'"];
+		}
 	');
 }
 if (!class_exists('OCP\\AppFramework\\Http\\DataResponse', false)) {
@@ -137,10 +149,13 @@ if (!class_exists('OCP\\AppFramework\\Http\\DataResponse', false)) {
 		interface IOutput { public function setOutput($out); }
 		interface ICallbackResponse { public function callback(IOutput $output); }
 		class Response {
+			private ?EmptyFeaturePolicy $featurePolicy = null;
 			public function __construct(protected int $status = 200, protected array $headers = []) {}
 			public function getStatus(): int { return $this->status; }
 			public function addHeader(string $name, string $value): void { $this->headers[$name] = $value; }
 			public function getHeaders(): array { return $this->headers; }
+			public function getFeaturePolicy(): EmptyFeaturePolicy { return $this->featurePolicy ??= new EmptyFeaturePolicy(); }
+			public function setFeaturePolicy(EmptyFeaturePolicy $policy): self { $this->featurePolicy = $policy; return $this; }
 		}
 		class DataResponse extends Response {
 			public function __construct(protected mixed $data = null, int $status = 200, array $headers = []) {
@@ -157,7 +172,10 @@ if (!class_exists('OCP\\AppFramework\\Http\\DataResponse', false)) {
 				public string $templateName,
 				array $params = [],
 				public string $renderAs = self::RENDER_AS_USER,
-			) { parent::__construct($params, 200); }
+			) {
+				parent::__construct($params, 200);
+				$this->setFeaturePolicy(new FeaturePolicy());
+			}
 			public function setContentSecurityPolicy(ContentSecurityPolicy $policy): void { $this->contentSecurityPolicy = $policy; }
 			public function getContentSecurityPolicy(): ?ContentSecurityPolicy { return $this->contentSecurityPolicy; }
 		}

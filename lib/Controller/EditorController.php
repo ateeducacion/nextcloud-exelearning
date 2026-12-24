@@ -171,6 +171,9 @@ class EditorController extends Controller {
 		$response->addHeader('X-Content-Type-Options', 'nosniff');
 		$response->addHeader('Referrer-Policy', 'strict-origin');
 		$response->addHeader('Cache-Control', 'private, no-store');
+		// Nextcloud denies fullscreen on a plain response. The preview frame inside the editor
+		// has no origin, so only the wildcard lets a game in it use fullscreen.
+		$response->getFeaturePolicy()->addAllowedFullScreenDomain('*');
 		return $response;
 	}
 

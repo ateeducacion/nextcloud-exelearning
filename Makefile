@@ -288,7 +288,7 @@ EDITOR_PLAYER_DIR := $(EDITOR_OUTPUT_DIR)/app/common/exe_external_media/dist
 
 .PHONY: verify-player check-editor
 verify-player:
-	@node $(PLAYER_DIR)/verify.mjs $(PLAYER_DIR) --build-hash 1c1452ddea048be2e12fac993c14727cc022de6f7f8904dab69c78494067d519
+	@node $(PLAYER_DIR)/verify.mjs $(PLAYER_DIR) --build-hash 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
 
 check-editor: verify-player
 	@cmp -s tools/editor.htaccess "$(EDITOR_OUTPUT_DIR)/.htaccess" || { \

@@ -165,9 +165,15 @@ final class EditorControllerTest extends TestCase {
 		self::assertStringContainsString("; media-src 'self' data: blob: https:;", $csp);
 		self::assertSame(2, substr_count($csp, ' https:;'));
 		self::assertSame('nosniff', $response->getHeaders()['X-Content-Type-Options']);
-		self::assertStringContainsString('https://www.youtube-nocookie.com', $response->getHeaders()['Content-Security-Policy']);
+		// The editor's own preview mounts the same players in this page.
+		self::assertStringContainsString(
+			"; frame-src 'self' blob: data: https://www.youtube-nocookie.com https://player.vimeo.com https://www.dailymotion.com https://geo.dailymotion.com https://mediateca.educa.madrid.org;",
+			$csp,
+		);
 		self::assertSame('strict-origin', $response->getHeaders()['Referrer-Policy']);
 		self::assertSame('private, no-store', $response->getHeaders()['Cache-Control']);
+		// The preview frame inside the editor has no origin, so only the wildcard gives its games fullscreen.
+		self::assertSame(['*'], $response->getFeaturePolicy()->fullscreenDomains);
 	}
 
 	private function authenticate(): IUser {

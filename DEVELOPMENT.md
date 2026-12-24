@@ -234,7 +234,7 @@ php ../exelearning-content-delivery/tools/embed.php ExeLearningNextcloud lib/Con
 
 Omit `--check` only to refresh the copy. Update the source revision above.
 Copy the host, child, manifest and `verify.mjs` together from the
-[reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/ce20cc1b4971268688ad2d3497992ccd71318d07/public/app/common/exe_external_media/dist).
+[reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/5a3156e9d388f277a70261aeef7b05c5f9afe04f/public/app/common/exe_external_media/dist).
 Update the independently reviewed build hash in `Makefile` and run
 `make verify-player`. Keep the wrapper and editor on the same build.
 
@@ -269,7 +269,7 @@ For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ate
 with the pinned player, host save confirmation and Ctrl/Cmd+S routed to Nextcloud, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=2c898860fe048e2d1071ce689b7a1d7ba298a069
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=5a3156e9d388f277a70261aeef7b05c5f9afe04f
 make check-editor
 ```
 
@@ -311,6 +311,13 @@ editor's bytes and never parses `content.xml`.
 - The iframe and the HTTP sandbox on HTML allow scripts, forms and downloads
   without `allow-same-origin`. The CSP blocks form submissions and objects.
   Non-HTML responses carry a script-free sandbox even when opened directly.
+  The frame, a view page that frames a course and each package page allow
+  fullscreen, which a game's own fullscreen button needs. Nextcloud's default
+  policy keeps fullscreen to its own origin, which an isolated frame does not
+  have. The same view page lets each video provider's player start its video,
+  so a game's video plays after the learner presses Start without a second
+  click. The editor page allows fullscreen for the games in its own preview.
+  Camera, microphone, geolocation and payment stay denied.
 - A signed-in user must have read access to open the view. A frame cannot
   depend on cookies. Its encrypted bearer URL delegates read access to one
   user, file ID and ETag for up to 60 minutes after it was issued or last

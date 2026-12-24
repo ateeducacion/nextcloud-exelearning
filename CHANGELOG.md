@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Distribution archives preserve nested editor dependencies, including the
   external media player, formula editor and SCORM files.
+- A video that an activity plays itself, such as a game question or an
+  interactive video, appears inside the activity and starts with the
+  learner's Start, without a second press on Play. A game's own fullscreen
+  button works in the viewer and in the editor preview.
 - Unit tests no longer depend on whether `js/editor/` happens to exist. The
   editor lookup moved behind an injectable `EditorAssetService`, so the suite
   passes identically with and without the bundle. `EditorControllerTest` also

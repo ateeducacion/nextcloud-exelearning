@@ -20,6 +20,7 @@ final class PackageResponse extends Response implements ICallbackResponse {
 		'https://www.youtube-nocookie.com',
 		'https://player.vimeo.com',
 		'https://www.dailymotion.com',
+		'https://geo.dailymotion.com',
 		'https://mediateca.educa.madrid.org',
 	];
 
@@ -108,7 +109,9 @@ final class PackageResponse extends Response implements ICallbackResponse {
 			'Cache-Control' => 'private, no-store, no-transform',
 			'X-Content-Type-Options' => 'nosniff',
 			'Referrer-Policy' => 'no-referrer',
-			'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=()',
+			// Nextcloud adds a Feature-Policy header that denies fullscreen. A browser that
+			// reads both takes this one, so a game's own fullscreen button works.
+			'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), fullscreen=(self)',
 			'Access-Control-Allow-Origin' => '*',
 		]);
 	}
