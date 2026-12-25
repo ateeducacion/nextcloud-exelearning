@@ -15,6 +15,8 @@ use Psr\Log\LoggerInterface;
 use RuntimeException;
 
 final class ElpxPreviewProviderTest extends TestCase {
+	private const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
+
 	private ZipEntryService $zipEntries;
 	private PermissionService $permissions;
 	private LoggerInterface $logger;
@@ -65,12 +67,12 @@ final class ElpxPreviewProviderTest extends TestCase {
 		$this->zipEntries->expects(self::once())
 			->method('readEntry')
 			->with($file, 'screenshot.png')
-			->willReturn('valid-image-bytes');
+			->willReturn(self::PNG_SIGNATURE . 'valid');
 
 		$image = $this->provider->getThumbnail($file, 320, 180);
 
 		self::assertSame(Image::$lastInstance, $image);
-		self::assertSame('valid-image-bytes', Image::$lastInstance?->data);
+		self::assertSame(self::PNG_SIGNATURE . 'valid', Image::$lastInstance?->data);
 		self::assertSame([320, 180], Image::$lastInstance?->scaledTo);
 	}
 
@@ -78,7 +80,7 @@ final class ElpxPreviewProviderTest extends TestCase {
 		$file = $this->createMock(File::class);
 		$this->zipEntries->expects(self::exactly(2))
 			->method('readEntry')
-			->willReturnOnConsecutiveCalls(null, 'invalid');
+			->willReturnOnConsecutiveCalls(null, self::PNG_SIGNATURE . 'invalid');
 
 		$missing = $this->provider->getThumbnail($file, 200, 100);
 		self::assertNotNull($missing);
@@ -86,7 +88,16 @@ final class ElpxPreviewProviderTest extends TestCase {
 
 		$invalid = $this->provider->getThumbnail($file, 120, 80);
 		self::assertNotNull($invalid);
+		self::assertStringEndsNotWith('invalid', Image::$lastInstance?->data);
 		self::assertSame([120, 80], Image::$lastInstance?->scaledTo);
+	}
+
+	public function testUsesTheFallbackWhenTheScreenshotIsNotAPng(): void {
+		$file = $this->createMock(File::class);
+		$this->zipEntries->method('readEntry')->willReturn('<svg xmlns="http://www.w3.org/2000/svg"/>' . self::PNG_SIGNATURE);
+
+		self::assertNotNull($this->provider->getThumbnail($file, 64, 64));
+		self::assertStringStartsWith(self::PNG_SIGNATURE, Image::$lastInstance?->data);
 	}
 
 	public function testReturnsNullWhenFallbackImageIsInvalid(): void {

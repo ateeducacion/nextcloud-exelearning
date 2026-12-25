@@ -16,8 +16,8 @@ use Throwable;
 
 /**
  * Nextcloud preview provider that extracts `screenshot.png` from an `.elpx`
- * package and returns it as the preview image. When the entry is missing
- * or unreadable, falls back to the bundled `img/elpx-preview-fallback.png`
+ * package and returns it as the preview image. When the entry is missing,
+ * unreadable or not a PNG, falls back to the bundled `img/elpx-preview-fallback.png`
  * (a document outline with the eXeLearning logo) so the Files grid still
  * shows a recognisable thumbnail instead of the generic ZIP icon.
  *
@@ -35,8 +35,10 @@ class ElpxPreviewProvider implements IProviderV2 {
 	 */
 	public const MIME_REGEX = '/^application\/(vnd\.exelearning\.elpx|x-exelearning|zip|octet-stream)$/';
 
-	/** Bundled bitmap returned when the package has no screenshot.png. */
+	/** Bundled bitmap returned when the package has no usable screenshot.png. */
 	private const FALLBACK_IMAGE = __DIR__ . '/../../img/elpx-preview-fallback.png';
+
+	private const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
 
 	public function __construct(
 		private readonly ZipEntryService $zipEntries,
@@ -60,7 +62,8 @@ class ElpxPreviewProvider implements IProviderV2 {
 	public function getThumbnail(File $file, int $maxX, int $maxY): ?IImage {
 		try {
 			$bytes = $this->zipEntries->readEntry($file, 'screenshot.png', ZipEntryService::MAX_SCREENSHOT_BYTES);
-			if ($bytes !== null) {
+			// eXeLearning always saves a PNG. Newer PHP versions also read other formats, such as SVG.
+			if ($bytes !== null && str_starts_with($bytes, self::PNG_SIGNATURE)) {
 				$image = new Image();
 				$image->loadFromData($bytes);
 				if ($image->valid()) {
