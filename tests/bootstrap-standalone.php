@@ -239,7 +239,7 @@ if (!class_exists('OCP\\Image', false)) {
 			public ?array $scaledTo = null;
 			public function __construct() { self::$lastInstance = $this; }
 			public function loadFromData(string $data): void { $this->data = $data; }
-			public function valid(): bool { return self::$validOverride ?? ($this->data !== "" && $this->data !== "invalid"); }
+			public function valid(): bool { return self::$validOverride ?? ($this->data !== "" && !str_ends_with($this->data, "invalid")); }
 			public function scaleDownToFit(int $maxX, int $maxY): void { $this->scaledTo = [$maxX, $maxY]; }
 		}
 	');

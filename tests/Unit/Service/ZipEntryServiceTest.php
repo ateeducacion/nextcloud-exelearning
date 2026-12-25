@@ -98,6 +98,22 @@ final class ZipEntryServiceTest extends TestCase {
 		self::assertNull($this->service->readEntry($file, 'html/../index.html'));
 	}
 
+	public function testKeepsAnEmptyFile(): void {
+		// Closing an empty file that was opened for writing deletes it.
+		$path = tempnam(sys_get_temp_dir(), 'elpx_test_');
+		self::assertNotFalse($path);
+		$file = $this->createFakeFile('', $path);
+
+		try {
+			self::assertNull($this->service->readEntry($file, 'screenshot.png'));
+			self::assertFileExists($path);
+			self::assertSame([], $this->service->listEntries($file));
+			self::assertFileExists($path);
+		} finally {
+			@unlink($path);
+		}
+	}
+
 	public function testReadEntryFallsBackToStreamWhenLocalPathCannotBeOpened(): void {
 		// Some virtual storage implementations (notably the php-wasm
 		// Playground filesystem) expose a nominal local path that native

@@ -13,7 +13,8 @@ use ZipArchive;
  * preview provider and (optionally) by `AssetController` if the Service
  * Worker route is not viable for some deployments.
  *
- * It never parses `content.xml` or other editor-owned assets.
+ * It never parses `content.xml` or other editor-owned assets, and always opens
+ * the package read-only.
  */
 class ZipEntryService {
 	public const MAX_ENTRIES = 5000;
@@ -57,7 +58,7 @@ class ZipEntryService {
 		}
 
 		$zip = new ZipArchive();
-		if ($zip->open($localPath) !== true) {
+		if ($zip->open($localPath, ZipArchive::RDONLY) !== true) {
 			// Some virtual storage implementations (notably the php-wasm
 			// Playground filesystem) expose a nominal local path that native
 			// ZipArchive still cannot open. Treat it like any other non-local
@@ -114,7 +115,7 @@ class ZipEntryService {
 			return [];
 		}
 		$zip = new ZipArchive();
-		if ($zip->open($localPath) !== true) {
+		if ($zip->open($localPath, ZipArchive::RDONLY) !== true) {
 			return [];
 		}
 		$entries = [];
@@ -187,7 +188,7 @@ class ZipEntryService {
 				is_resource($dest) && fclose($dest);
 			}
 			$zip = new ZipArchive();
-			if ($zip->open($tmp) !== true) {
+			if ($zip->open($tmp, ZipArchive::RDONLY) !== true) {
 				return null;
 			}
 			try {

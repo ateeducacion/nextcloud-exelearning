@@ -175,7 +175,7 @@ intercepts other Nextcloud routes.
 package and returns it as a Nextcloud preview image. `content.xml` is never
 parsed.
 
-When the package has no `screenshot.png` (or it fails to decode), the
+When the package has no `screenshot.png` (or it is not a PNG or fails to decode), the
 provider falls back to the bundled `img/elpx-preview-fallback.png` —
 a white document silhouette with the upstream eXeLearning logo —
 generated from the upstream PNG by `tools/gen-preview-fallback.py`.
