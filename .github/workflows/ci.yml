@@ -71,6 +71,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify the shared player against the reviewed build
+        run: make verify-player
+
+      - name: Check out the reviewed editor modules
+        uses: actions/checkout@v7
+        with:
+          repository: ateeducacion/exelearning
+          ref: f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b
+          path: .cache/editor-source
+          persist-credentials: false
+          sparse-checkout: public/app/embedding
+
+      - name: Verify the editor client
+        run: cmp .cache/editor-source/public/app/embedding/EmbeddingClient.js js/embedding/EmbeddingClient.js
+
       # Biome lints .ts/.js under src/. Vue single-file components stay
       # with ESLint (better Vue support); see biome.json for scope.
       - name: Biome lint
@@ -127,7 +142,8 @@ jobs:
 
       - name: Enforce backend coverage threshold
         run: |
-          php -r '
+          php <<'PHP'
+          <?php
           $xml = simplexml_load_file("coverage/php-clover.xml");
           if ($xml === false) {
               fwrite(STDERR, "Could not read Clover coverage report.\n");
@@ -142,7 +158,7 @@ jobs:
               fwrite(STDERR, "Backend coverage is below the required 90%.\n");
               exit(1);
           }
-          '
+          PHP
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
@@ -224,8 +240,11 @@ jobs:
           set -euo pipefail
           xmllint --xpath '//screenshot/text()' appinfo/info.xml \
             | tr -s ' \n' '\n' | grep . | while read -r url; do
-              curl -fsI --max-time 20 "$url" >/dev/null && echo "ok: $url" || {
-                echo "UNREACHABLE: $url" >&2; exit 1; }
+              if ! curl -fsI --max-time 20 "$url" >/dev/null; then
+                echo "UNREACHABLE: $url" >&2
+                exit 1
+              fi
+              echo "ok: $url"
             done
 
   backend:
@@ -331,7 +350,6 @@ jobs:
           php occ app:enable exelearning
           php occ app:list --output=json \
             | jq -e '.enabled.exelearning != null'
-          # SwController serves the worker as a static asset; sanity-check
-          # that the file actually got staged into the app tree.
-          test -f apps/exelearning/src/sw/exelearning-sw.js \
-            || test -f custom_apps/exelearning/src/sw/exelearning-sw.js
+          # Check the shipped player, which must also work without the editor.
+          test -s apps/exelearning/js/exe_external_media/exe-external-media-child.min.js \
+            || test -s custom_apps/exelearning/js/exe_external_media/exe-external-media-child.min.js

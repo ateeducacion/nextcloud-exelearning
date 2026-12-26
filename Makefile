@@ -138,6 +138,8 @@ help:
 	@echo ""
 	@echo "  download-editor - download the prebuilt eXeLearning static editor"
 	@echo "  build-editor    - clone and build the eXeLearning static editor"
+	@echo "  verify-player   - check the bundled media player against its pinned build"
+	@echo "  check-editor    - require a matching editor with an isolated preview"
 	@echo "  clean           - remove build artifacts"
 	@echo "  package         - build a distribution tarball for the app store"
 	@echo "                    Usage: make package [PACKAGE_VERSION=x.y.z]"
@@ -244,11 +246,7 @@ download-editor:
 	else \
 		cp -R "$(EDITOR_EXTRACT_DIR)"/. "$(EDITOR_OUTPUT_DIR)/"; \
 	fi
-	@# Nextcloud's root .htaccess rewrites unknown extensions (incl. .json)
-	@# through index.php. Disable rewriting in the editor subtree so static
-	@# assets like data/bundle.json are served directly by Apache.
-	@printf '<IfModule mod_rewrite.c>\n    RewriteEngine off\n</IfModule>\n' \
-		> "$(EDITOR_OUTPUT_DIR)/.htaccess"
+	@cp tools/editor.htaccess "$(EDITOR_OUTPUT_DIR)/.htaccess"
 
 # Shallow-clone the editor source. Defaults to the latest release tag.
 fetch-editor-source:
@@ -278,13 +276,63 @@ build-editor:
 	"$(MAKE)" fetch-editor-source
 	cd "$(EDITOR_SOURCE_DIR)" && bun install
 	cd "$(EDITOR_SOURCE_DIR)" && OUTPUT_DIR="$(EDITOR_OUTPUT_DIR)" bun run build:static
+	@cp tools/editor.htaccess "$(EDITOR_OUTPUT_DIR)/.htaccess"
 
 clean-editor:
 	rm -rf "$(EDITOR_SOURCE_DIR)" "$(EDITOR_OUTPUT_DIR)" "$(EDITOR_ZIP)" "$(EDITOR_EXTRACT_DIR)"
 
+# A source or Playground install can omit the editor. If bundled, it must
+# support isolated previews and contain the reviewed copy of the player.
+PLAYER_DIR := js/exe_external_media
+EDITOR_PLAYER_DIR := $(EDITOR_OUTPUT_DIR)/app/common/exe_external_media/dist
+
+.PHONY: verify-player check-editor
+verify-player:
+	@node $(PLAYER_DIR)/verify.mjs $(PLAYER_DIR) --build-hash 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
+
+check-editor: verify-player
+	@cmp -s tools/editor.htaccess "$(EDITOR_OUTPUT_DIR)/.htaccess" || { \
+		echo "Missing or outdated Apache rules in the packaged editor." >&2; exit 1; \
+	}
+	@for page in index.html app/preview.html; do \
+		test -s "$(EDITOR_OUTPUT_DIR)/$$page" && test -f "$(EDITOR_OUTPUT_DIR)/$$page" || { \
+			echo "Missing $$page. This editor cannot preview in isolation." >&2; exit 1; \
+		}; \
+	done
+	@for file in exe-external-media.manifest.json exe-external-media-host.min.js exe-external-media-child.min.js; do \
+		cmp -s "$(PLAYER_DIR)/$$file" "$(EDITOR_PLAYER_DIR)/$$file" || { \
+			echo "Editor and viewer must ship the same $$file." >&2; exit 1; \
+		}; \
+	done
+
 # --- Packaging -----------------------------------------------------------
 clean:
 	rm -rf $(BUILD_DIR) js/*.js js/*.js.map js/*.mjs js/*.mjs.map js/*.css js/*.css.map js/*.license dist coverage
+
+# Both formats must include the complete editor when present. A broad
+# rsync exclusion can silently drop nested player or SCORM dependencies.
+define stage-package
+@if [ ! -f .distignore ]; then \
+	echo "Error: .distignore is missing — cannot build a distribution package."; \
+	exit 1; \
+fi
+@mkdir -p $(ARTIFACT_DIR)
+@rm -rf $(RELEASE_DIR)
+@mkdir -p $(RELEASE_DIR)
+@echo ">> staging $(APP_NAME) $(PACKAGE_VERSION) into $(RELEASE_DIR)"
+@rsync -a --delete --exclude-from=.distignore ./ $(RELEASE_DIR)/
+@if [ -d "$(EDITOR_OUTPUT_DIR)" ]; then \
+	$(MAKE) check-editor EDITOR_OUTPUT_DIR="$(RELEASE_DIR)/js/editor" && \
+	diff -qr -x .DS_Store "$(EDITOR_OUTPUT_DIR)" "$(RELEASE_DIR)/js/editor"; \
+else $(MAKE) verify-player; fi
+@# The repo's appinfo/info.xml carries the `0.0.0-alpha` sentinel so
+@# git never tracks real version numbers; stamp the resolved
+@# PACKAGE_VERSION into the staged copy so the Nextcloud appstore
+@# reads the release version from the bundled info.xml.
+@echo ">> stamping version $(PACKAGE_VERSION) into staged appinfo/info.xml"
+@sed -i.bak -E 's|<version>[^<]*</version>|<version>$(PACKAGE_VERSION)</version>|' $(RELEASE_DIR)/appinfo/info.xml
+@rm -f $(RELEASE_DIR)/appinfo/info.xml.bak
+endef
 
 # Produce build/artifacts/$(APP_NAME)-$(PACKAGE_VERSION).tar.gz with
 # `$(APP_NAME)/` as the single top-level directory, as required by the
@@ -292,24 +340,10 @@ clean:
 # the canonical exclude list for distribution; .gitignore is only used
 # for the local working copy).
 package: clean build
-	@if [ ! -f .distignore ]; then \
-		echo "Error: .distignore is missing — cannot build a distribution package."; \
-		exit 1; \
-	fi
-	@mkdir -p $(ARTIFACT_DIR)
-	@rm -rf $(RELEASE_DIR)
-	@mkdir -p $(RELEASE_DIR)
-	@echo ">> staging $(APP_NAME) $(PACKAGE_VERSION) into $(RELEASE_DIR)"
-	@rsync -a --delete --exclude-from=.distignore ./ $(RELEASE_DIR)/
-	@# The repo's appinfo/info.xml carries the `0.0.0-alpha` sentinel so
-	@# git never tracks real version numbers; stamp the resolved
-	@# PACKAGE_VERSION into the staged copy so the Nextcloud appstore
-	@# reads the release version from the bundled info.xml.
-	@echo ">> stamping version $(PACKAGE_VERSION) into staged appinfo/info.xml"
-	@sed -i.bak -E 's|<version>[^<]*</version>|<version>$(PACKAGE_VERSION)</version>|' $(RELEASE_DIR)/appinfo/info.xml
-	@rm -f $(RELEASE_DIR)/appinfo/info.xml.bak
+	$(stage-package)
 	@echo ">> creating $(ARTIFACT_DIR)/$(PACKAGE_NAME)"
-	@tar -C $(BUILD_DIR) -czf $(ARTIFACT_DIR)/$(PACKAGE_NAME) $(APP_NAME)
+	@# macOS tar otherwise adds ._*.php files that Nextcloud loads as controllers.
+	@COPYFILE_DISABLE=1 tar --no-xattrs -C $(BUILD_DIR) -czf $(ARTIFACT_DIR)/$(PACKAGE_NAME) $(APP_NAME)
 	@rm -rf $(RELEASE_DIR)
 	@echo
 	@echo "================================================================"
@@ -325,19 +359,8 @@ package: clean build
 # browser via the blueprint `installApp` step. Run `make download-editor`
 # first if you want the embedded eXeLearning editor bundled in.
 package-zip: clean build
-	@if [ ! -f .distignore ]; then \
-		echo "Error: .distignore is missing — cannot build a distribution package."; \
-		exit 1; \
-	fi
 	@command -v zip >/dev/null 2>&1 || { echo "Error: 'zip' is required for package-zip."; exit 1; }
-	@mkdir -p $(ARTIFACT_DIR)
-	@rm -rf $(RELEASE_DIR)
-	@mkdir -p $(RELEASE_DIR)
-	@echo ">> staging $(APP_NAME) $(PACKAGE_VERSION) into $(RELEASE_DIR)"
-	@rsync -a --delete --exclude-from=.distignore ./ $(RELEASE_DIR)/
-	@echo ">> stamping version $(PACKAGE_VERSION) into staged appinfo/info.xml"
-	@sed -i.bak -E 's|<version>[^<]*</version>|<version>$(PACKAGE_VERSION)</version>|' $(RELEASE_DIR)/appinfo/info.xml
-	@rm -f $(RELEASE_DIR)/appinfo/info.xml.bak
+	$(stage-package)
 	@echo ">> creating $(ARTIFACT_DIR)/$(PACKAGE_ZIP)"
 	@rm -f $(ARTIFACT_DIR)/$(PACKAGE_ZIP)
 	@cd $(BUILD_DIR) && zip -qr -X $(ARTIFACT_DIR)/$(PACKAGE_ZIP) $(APP_NAME)
@@ -362,7 +385,7 @@ appstore: package
 # sidesteps that.
 #
 # Override host port with `make up DOCKER_PORT=9000`.
-APP_RUNTIME_DIRS := appinfo lib js templates img src/sw
+APP_RUNTIME_DIRS := appinfo lib js templates img
 
 # Verify both that the docker CLI exists and that its daemon is
 # reachable. `docker version` talks to the daemon, so it fails with a
@@ -571,7 +594,7 @@ status:
 # so a CI failure can be reproduced without pushing to GitHub. Mirrors the
 # matrix in .github/workflows/ci.yml. Each iteration restarts the
 # container with a clean install and runs the smoke check (occ status +
-# /sw.js HEAD). Use `NC_VERSIONS=33 PHP_VERSIONS=8.4 make ci-matrix` to
+# shared viewer files). Use `NC_VERSIONS=33 PHP_VERSIONS=8.4 make ci-matrix` to
 # narrow the sweep when iterating on a single cell.
 NC_VERSIONS  ?= 31 32 33 34 35
 PHP_VERSIONS ?= 8.2 8.3 8.4
@@ -588,9 +611,7 @@ ci-matrix: check-docker
 	    if NC_VERSION=$$nc PHP_VERSION=$$php "$(MAKE)" --no-print-directory restart; then \
 	      echo "   smoke: occ status"; \
 	      docker exec -u www-data $(DOCKER_NAME) php occ status >/dev/null; \
-	      echo "   smoke: GET /apps/exelearning/sw.js"; \
-	      curl -fsS -D - "http://localhost:$(DOCKER_PORT)/index.php/apps/exelearning/sw.js" \
-	        | head -n 1 | grep -q '200'; \
+	      docker exec $(DOCKER_NAME) test -s custom_apps/exelearning/js/exe_external_media/exe-external-media-child.min.js; \
 	      echo "   OK: nc=$$nc php=$$php"; \
 	    else \
 	      echo "   FAIL: nc=$$nc php=$$php"; \

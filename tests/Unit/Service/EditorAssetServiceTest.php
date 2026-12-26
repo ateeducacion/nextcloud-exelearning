@@ -17,6 +17,13 @@ final class EditorAssetServiceTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		@unlink($this->dir . '/app/preview.html');
+		foreach (glob($this->dir . '/app/common/exe_external_media/dist/*') as $file) {
+			unlink($file);
+		}
+		foreach (['app/common/exe_external_media/dist', 'app/common/exe_external_media', 'app/common', 'app'] as $folder) {
+			@rmdir($this->dir . '/' . $folder);
+		}
 		@unlink($this->indexPath);
 		@rmdir($this->dir);
 	}
@@ -28,14 +35,33 @@ final class EditorAssetServiceTest extends TestCase {
 		self::assertNull($service->readIndexHtml());
 	}
 
-	public function testReadsThePresentEditorIndex(): void {
+	public function testAcceptsOnlyAnEditorWithAnIsolatedPreviewAndMatchingPlayer(): void {
 		mkdir($this->dir, 0o777, true);
 		file_put_contents($this->indexPath, '<html>editor</html>');
 
 		$service = new EditorAssetService($this->indexPath);
 
+		self::assertFalse($service->isAvailable());
+		self::assertNull($service->readIndexHtml());
+		$dist = $this->dir . '/app/common/exe_external_media/dist';
+		mkdir($dist, 0o700, true);
+		$manifest = $dist . '/exe-external-media.manifest.json';
+		file_put_contents($this->dir . '/app/preview.html', '');
+		self::assertFalse($service->isAvailable());
+		file_put_contents($this->dir . '/app/preview.html', '<html></html>');
+		self::assertFalse($service->isAvailable());
+		file_put_contents($manifest, 'obsolete');
+		self::assertFalse($service->isAvailable());
+		$player = __DIR__ . '/../../../js/exe_external_media/';
+		copy($player . basename($manifest), $manifest);
+		self::assertFalse($service->isAvailable());
+		foreach (['exe-external-media-host.min.js', 'exe-external-media-child.min.js'] as $file) {
+			copy($player . $file, $dist . '/' . $file);
+		}
 		self::assertTrue($service->isAvailable());
 		self::assertSame('<html>editor</html>', $service->readIndexHtml());
+		file_put_contents($dist . '/exe-external-media-child.min.js', 'mismatched');
+		self::assertFalse($service->isAvailable());
 	}
 
 	public function testTreatsADirectoryAsMissingRatherThanReadingIt(): void {

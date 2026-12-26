@@ -5,7 +5,8 @@
 
 <a href="https://ateeducacion.github.io/nextcloud-playground/?blueprint-url=https://raw.githubusercontent.com/exelearning/nextcloud-exelearning/main/blueprint.json" target="_blank" rel="noopener noreferrer"><img src="https://raw.githubusercontent.com/ateeducacion/nextcloud-playground/refs/heads/main/assets/playground-preview-button.svg" alt="Open in Nextcloud Playground" width="224"></a>
 
-> ℹ️ The eXeLearning editor is bundled into the app, so it works out of the box when the playground boots; the first load may take a few extra seconds while the app is installed. Viewer, preview and editing work normally.
+The badge opens the upstream build. PR previews use the branch build when
+Playground automation is enabled. Editing requires a compatible static editor.
 
 Preview and edit [eXeLearning](https://exelearning.net/) `.elpx` packages
 directly inside Nextcloud Files.
@@ -19,9 +20,10 @@ the badge at the top of this README and you'll get a fresh Nextcloud with:
 * The `exelearning` app installed and enabled.
 * The Files app open, logged in as `admin` / `admin`.
 
-Upload an `.elpx` package in Files and click it to open the viewer. Nothing is
-installed locally; everything runs in the browser and is discarded when you
-close the tab.
+Use Playground to check file associations, thumbnails and menus. For
+**interactive preview**, use the [Docker quick start](#quick-start-with-docker)
+or another Nextcloud server. Playground's virtual server cannot serve a
+course in an opaque iframe. The demo shows a notice before issuing any read URL.
 
 The instance is provisioned from [`blueprint.json`](blueprint.json), which
 installs the app with the playground's `installApp` step from a built
@@ -31,40 +33,31 @@ playground link (posted as a PR comment) built from that branch — see
 
 ## What this app does
 
-When a user clicks a `.elpx` file in Nextcloud Files:
+Click an `.elpx` in Files to open a full-page preview. Nextcloud checks
+read access and the ZIP directory, then streams the pages and media the
+browser requests. The viewer can seek in large videos without downloading
+the entire archive. Thumbnails use `screenshot.png` when available.
 
-1. A full-page view opens at `/apps/exelearning/view`. The Nextcloud Viewer
-   modal is deliberately not used: its built-in chrome cannot be customised,
-   and the preview wants a full-bleed layout with a single Edit affordance.
-2. The package is downloaded for the current user.
-3. The browser extracts the ZIP archive in memory.
-4. The internal `index.html` renders inside a **sandboxed iframe**.
-5. Relative assets (`html/`, `content/`, `libs/`, `theme/`, `idevices/`,
-   images, CSS, JS, audio, video, …) are served by a scoped Service Worker
-   from the in-memory extraction — no second request to the server.
+**Author and theme scripts run automatically in an isolated frame.** They can
+interact with the resource and send data to other sites. Only open content
+you trust with the information you enter. External players appear in the
+lesson after the learner activates them.
 
-Thumbnails are powered by the `screenshot.png` inside the `.elpx` package.
+Share the **Files link**, never the content frame URL. The latter grants read
+access to one file revision for up to an hour after the view page last renewed
+it. A visible page renews access while session keepalive is enabled. Otherwise
+it asks the learner to continue before the grant expires.
+Removing read permission or updating the file invalidates subsequent requests.
 
-Editing and creation both need the bundled editor, so both are optional. The
-release package (GitHub release / app store) already bundles it; only a source
-checkout needs `make download-editor`. Preview-only installs are first-class
-and no preview code path depends on `js/editor/` being present.
+Packages can embed websites from `content/resources/`. On Apache and nginx these stay blank
+until an administrator adds
+[a small header exception](DEVELOPMENT.md#pages-nested-inside-a-package).
 
-- **"Edit with eXeLearning"** opens the static editor over the current package.
-- **"New eXeLearning resource"** in the Files New menu writes a blank `.elpx`
-  from a server-side template and opens it in the editor. The file is created
-  either way, but without the editor bundle the page it lands on returns 404.
-
-## How this is different from sibling projects
-
-- **gdrive-exelearning** is a static, browser-only web app that integrates
-  with Google Drive. This project is a real Nextcloud app: no OAuth, no
-  Drive Picker, no GitHub Pages, no Google client SDKs. Permission and
-  permission checks live in Nextcloud's APIs.
-- **exeviewer** is the architectural inspiration for in-browser ZIP
-  extraction and Service Worker routing. This project keeps that core idea
-  but binds the entry points (URL routing, authentication, file access) to
-  Nextcloud.
+**Editing and creation are optional.** With write access and a compatible
+editor, choose **Edit with eXeLearning** or **New eXeLearning resource** in
+Files. An older editor such as `v4.0.6` leaves the viewer usable and hides
+both actions. See [editor compatibility](DEVELOPMENT.md#optional-editor-support)
+before upgrading or packaging the app.
 
 ## Compatibility
 
@@ -95,14 +88,14 @@ app registers through whichever one the running server reads.
 
 | Component       | Version                                |
 |-----------------|----------------------------------------|
-| Nextcloud       | 31, 32 or 33                           |
+| Nextcloud       | 31–35                                  |
 | PHP             | 8.2 – 8.5 (8.5 experimental)           |
 | Node            | 24 LTS                                 |
 | npm             | 10 or 11                               |
 | Bun (optional)  | latest stable, only for `build-editor` |
 
-Browsers must support Service Workers in the Nextcloud origin. The viewer
-will refuse to start otherwise.
+The viewer needs PHP's ZIP extension on the server and a modern browser.
+Use HTTPS in production. Viewing works independently of browser Service Workers.
 
 ## Quick start with Docker
 
@@ -126,8 +119,8 @@ in the Files app and click it.
 
 ### Why `docker cp` instead of a bind mount?
 
-The Makefile copies `appinfo/`, `lib/`, `js/`, `templates/`, `img/` and
-`src/sw/` into the container with `docker cp` after Nextcloud is
+The Makefile copies `appinfo/`, `lib/`, `js/`, `templates/` and `img/`
+into the container with `docker cp` after Nextcloud is
 installed. It does **not** bind-mount the repo (`-v $(pwd):…`). On
 Docker-on-macOS bind mounts go through a slow shared filesystem, and
 pulling `node_modules/` (≈1 GB, hundreds of thousands of files) through it
@@ -135,7 +128,7 @@ during Nextcloud's startup stalls the install. Copying just the runtime
 files (a few MB) brings `make up` down to seconds.
 
 If you change PHP or rebuild the frontend, `make sync` re-copies the same
-six directories into the running container so you do not have to
+five directories into the running container so you do not have to
 `make restart`:
 
 ```bash
@@ -194,8 +187,8 @@ Developer documentation lives in [`DEVELOPMENT.md`](DEVELOPMENT.md):
 - [Thumbnails](DEVELOPMENT.md#thumbnails) — preview provider and fallback.
 - [Optional editor support](DEVELOPMENT.md#optional-editor-support) —
   enabling the in-app eXeLearning editor.
-- [Security model](DEVELOPMENT.md#security-model) — sandbox flags, SW
-  scope, ZIP limits.
+- [Security model](DEVELOPMENT.md#security-model) — sandbox flags,
+  file access and ZIP limits.
 - [Known limitations](DEVELOPMENT.md#known-limitations) and
   [Troubleshooting](DEVELOPMENT.md#troubleshooting).
 

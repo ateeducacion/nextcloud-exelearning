@@ -9,7 +9,7 @@
 			<span class="exelearning-view-page__filename" :title="displayName">
 				{{ displayName || t('exelearning', 'Loading…') }}
 			</span>
-			<span v-if="saveStatus" class="exelearning-view-page__status">{{ saveStatus }}</span>
+			<span v-if="saveStatus" role="status" class="exelearning-view-page__status">{{ saveStatus }}</span>
 			<button v-if="canShowEditButton"
 				type="button"
 				class="exelearning-view-page__action"
@@ -28,7 +28,7 @@
 				<button type="button"
 					class="exelearning-view-page__action"
 					data-action="save"
-					:disabled="saving"
+					:disabled="!projectOpened || saving"
 					:title="t('exelearning', 'Save to Nextcloud')"
 					@click="save">
 					<svg xmlns="http://www.w3.org/2000/svg"
@@ -43,7 +43,7 @@
 				<button type="button"
 					class="exelearning-view-page__action exelearning-view-page__action--secondary"
 					data-action="save-and-close"
-					:disabled="saving"
+					:disabled="!projectOpened || saving"
 					:title="t('exelearning', 'Save to Nextcloud and go back to Files')"
 					@click="saveAndClose">
 					<svg xmlns="http://www.w3.org/2000/svg"
@@ -60,9 +60,11 @@
 		<div class="exelearning-view-page__body">
 			<ElpxViewer v-if="file && mode === 'preview'"
 				:key="'preview-' + file.id"
-				:fileid="file.id"
-				:filename="file.path || file.name"
-				:basename="file.name"
+				:entry="file.entry"
+				:grant="file.grant"
+				:grant-lifetime="file.grantLifetime"
+				:auto-renew="file.autoRenew"
+				:filename="file.name"
 				:can-migrate="canEdit"
 				@migrate-in-editor="switchToEditor" />
 			<EditorEmbed v-else-if="file && mode === 'editor'"
@@ -70,6 +72,7 @@
 				:key="'editor-' + file.id"
 				:file="file"
 				:editor-iframe-url="editorIframeUrl"
+				@project-opened="projectOpened = true"
 				@file-renamed="onFileRenamed"
 				@save-requested="canShowSaveButton && !saving && save()" />
 			<div v-else class="exelearning-view-page__missing">
@@ -88,7 +91,12 @@ import { translate as t } from '@nextcloud/l10n'
 import ElpxViewer from '../viewer/ElpxViewer.vue'
 import EditorEmbed from './EditorEmbed.vue'
 
-interface InitialFile {
+export interface InitialFile {
+	entry: string | null
+	grant: string | null
+	/** Seconds that a new or renewed grant lasts. */
+	grantLifetime: number
+	autoRenew: boolean
 	id: number
 	name: string
 	path: string
@@ -111,6 +119,7 @@ export default defineComponent({
 	data() {
 		return {
 			mode: this.initialMode as Mode,
+			projectOpened: false,
 			saving: false,
 			saveStatus: '',
 			// Mirror of `file.name` we are allowed to mutate locally — Vue's
@@ -169,15 +178,18 @@ export default defineComponent({
 		},
 		/**
 		 * Saves the open package. Resolves `true` only when the write
-		 * succeeded; a call while another save is in flight is ignored.
+		 * succeeded and there are no newer edits.
 		 */
 		async save(): Promise<boolean> {
 			const embed = this.$refs.editor as InstanceType<typeof EditorEmbed> | undefined
-			if (!embed || this.saving) return false
+			if (!embed || !this.projectOpened || !this.canShowSaveButton || this.saving) return false
 			this.saving = true
 			this.saveStatus = t('exelearning', 'Saving…')
 			try {
-				await embed.save()
+				if (!await embed.save()) {
+					this.saveStatus = t('exelearning', 'Unsaved changes')
+					return false
+				}
 				this.saveStatus = t('exelearning', 'Saved')
 				window.setTimeout(() => {
 					if (this.saveStatus === t('exelearning', 'Saved')) {
@@ -186,7 +198,7 @@ export default defineComponent({
 				}, 3000)
 				return true
 			} catch (error) {
-				this.saveStatus = ''
+				this.saveStatus = t('exelearning', 'Unsaved changes')
 				const message = error instanceof Error ? error.message : String(error)
 				window.alert(t('exelearning', 'Save failed: {error}', { error: message }))
 				return false

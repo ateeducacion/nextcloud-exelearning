@@ -4,20 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\ExeLearning\Service;
 
-/**
- * Locates the optional static eXeLearning editor bundle.
- *
- * The editor is never committed: `make download-editor` / `make build-editor`
- * drop it into `js/editor/`, and release tarballs ship it. Preview-only
- * installs legitimately have no `js/editor/` at all, so every caller has to
- * cope with it being absent.
- *
- * Both callers used to inline `is_file(__DIR__ . '/../../js/editor/index.html')`,
- * which made them depend on the real filesystem of whatever checkout they ran
- * in: the unit tests asserting the "editor missing" behaviour passed in CI and
- * failed on any machine where `make up` had downloaded the bundle. Keeping the
- * path behind an injectable service lets tests point it somewhere empty.
- */
+/** The optional editor must support the same isolated preview as the viewer. */
 class EditorAssetService {
 	private const DEFAULT_INDEX_PATH = __DIR__ . '/../../js/editor/index.html';
 
@@ -26,20 +13,25 @@ class EditorAssetService {
 	) {
 	}
 
-	/**
-	 * Whether the editor bundle is present in this install.
-	 */
 	public function isAvailable(): bool {
-		return is_file($this->editorIndexPath);
+		$root = dirname($this->editorIndexPath);
+		$dist = $root . '/app/common/exe_external_media/dist/';
+		foreach ([$this->editorIndexPath, $root . '/app/preview.html'] as $path) {
+			if (!is_file($path) || !is_readable($path) || !filesize($path)) {
+				return false;
+			}
+		}
+		// Playground and manual installations can overlay a different editor after packaging.
+		foreach (['exe-external-media.manifest.json', 'exe-external-media-host.min.js', 'exe-external-media-child.min.js'] as $name) {
+			$expected = __DIR__ . '/../../js/exe_external_media/' . $name;
+			if (!is_file($dist . $name) || !is_readable($dist . $name) || !is_readable($expected)
+				|| hash_file('sha256', $dist . $name) !== hash_file('sha256', $expected)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
-	/**
-	 * The editor's `index.html`, or null when it is absent or unreadable.
-	 *
-	 * Unreadable and absent are deliberately distinct for callers that need to
-	 * tell "not installed" (404) from "installed but broken" (500); use
-	 * {@see self::isAvailable()} to tell them apart.
-	 */
 	public function readIndexHtml(): ?string {
 		if (!$this->isAvailable()) {
 			return null;

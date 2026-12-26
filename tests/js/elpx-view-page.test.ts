@@ -7,9 +7,10 @@ vi.mock('@nextcloud/l10n', () => ({ translate: (_app: string, text: string) => t
 
 const { default: ElpxViewPage } = await import('../../src/view/ElpxViewPage.vue')
 
-const embedSave = vi.fn<() => Promise<void>>()
+const embedSave = vi.fn<() => Promise<boolean>>()
 const EditorEmbedStub = defineComponent({
 	name: 'EditorEmbed',
+	emits: ['project-opened', 'save-requested'],
 	methods: { save: () => embedSave() },
 	template: '<div />',
 })
@@ -17,12 +18,19 @@ const EditorEmbedStub = defineComponent({
 function mountEditor() {
 	return mount(ElpxViewPage, {
 		props: {
-			file: { id: 7, name: 'lesson.elpx', path: '/lesson.elpx', mtime: 0, etag: 'e', writable: true },
+			file: { id: 7, name: 'lesson.elpx', path: '/lesson.elpx', mtime: 0, etag: 'e', writable: true, entry: null, grant: null, grantLifetime: 3600, autoRenew: true },
 			editorAvailable: true,
 			initialMode: 'editor',
 		},
 		global: { stubs: { EditorEmbed: EditorEmbedStub, ElpxViewer: true } },
 	})
+}
+
+async function openedEditor() {
+	const page = mountEditor()
+	page.getComponent(EditorEmbedStub).vm.$emit('project-opened')
+	await page.vm.$nextTick()
+	return page
 }
 
 let assign: ReturnType<typeof vi.fn>
@@ -41,9 +49,20 @@ afterEach(() => {
 })
 
 describe('ElpxViewPage save actions', () => {
-	it('Save writes the package and keeps the editor open', async () => {
-		embedSave.mockResolvedValue()
+	it('blocks Save, Save & Close and shortcuts before an import succeeds', async () => {
 		const page = mountEditor()
+		expect(page.get('[data-action="save"]').attributes('disabled')).toBeDefined()
+		expect(page.get('[data-action="save-and-close"]').attributes('disabled')).toBeDefined()
+		page.getComponent(EditorEmbedStub).vm.$emit('save-requested')
+		const vm = page.vm as unknown as { saveAndClose: () => Promise<void> }
+		await vm.saveAndClose()
+		expect(embedSave).not.toHaveBeenCalled()
+		expect(assign).not.toHaveBeenCalled()
+	})
+
+	it('Save writes the package and keeps the editor open', async () => {
+		embedSave.mockResolvedValue(true)
+		const page = await openedEditor()
 
 		await page.get('[data-action="save"]').trigger('click')
 		await flushPromises()
@@ -55,8 +74,8 @@ describe('ElpxViewPage save actions', () => {
 
 	it('Save & Close saves first and returns to Files only afterwards', async () => {
 		let finishSave: () => void = () => undefined
-		embedSave.mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
-		const page = mountEditor()
+		embedSave.mockReturnValue(new Promise<boolean>((resolve) => { finishSave = () => resolve(true) }))
+		const page = await openedEditor()
 
 		await page.get('[data-action="save-and-close"]').trigger('click')
 		expect(embedSave).toHaveBeenCalledTimes(1)
@@ -68,9 +87,19 @@ describe('ElpxViewPage save actions', () => {
 		expect(assign).toHaveBeenCalledWith('/apps/files')
 	})
 
+	it('keeps the editor open for newer edits even after the write succeeds', async () => {
+		embedSave.mockResolvedValue(false)
+		const page = await openedEditor()
+		await page.get('[data-action="save-and-close"]').trigger('click')
+		await flushPromises()
+		expect(assign).not.toHaveBeenCalled()
+		expect(page.text()).toContain('Unsaved changes')
+		expect(page.get('[data-action="save"]').attributes('disabled')).toBeUndefined()
+	})
+
 	it('Save & Close stays in the editor when saving fails', async () => {
 		embedSave.mockRejectedValue(new Error('412 Precondition Failed'))
-		const page = mountEditor()
+		const page = await openedEditor()
 
 		await page.get('[data-action="save-and-close"]').trigger('click')
 		await flushPromises()
@@ -82,8 +111,8 @@ describe('ElpxViewPage save actions', () => {
 
 	it('ignores repeated clicks while a save is in flight', async () => {
 		let finishSave: () => void = () => undefined
-		embedSave.mockReturnValue(new Promise<void>((resolve) => { finishSave = resolve }))
-		const page = mountEditor()
+		embedSave.mockReturnValue(new Promise<boolean>((resolve) => { finishSave = () => resolve(true) }))
+		const page = await openedEditor()
 		const vm = page.vm as unknown as { save: () => Promise<boolean>, saveAndClose: () => Promise<void> }
 
 		const first = vm.save()

@@ -12,7 +12,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue'
+import { defineComponent, markRaw } from 'vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { translate as t } from '@nextcloud/l10n'
@@ -37,7 +37,7 @@ export default defineComponent({
 		file: { type: Object as () => FileMeta, required: true },
 		editorIframeUrl: { type: String, required: true },
 	},
-	emits: ['file-renamed', 'save-requested'],
+	emits: ['file-renamed', 'save-requested', 'project-opened'],
 	data() {
 		return {
 			state: 'loading' as State,
@@ -51,11 +51,11 @@ export default defineComponent({
 		this.currentEtag = this.file.etag
 		try {
 			const slot = this.$refs.frameSlot as HTMLElement
-			this.frame = new EditorFrame(slot, { editorIframeUrl: this.editorIframeUrl })
+			this.frame = markRaw(new EditorFrame(slot, { editorIframeUrl: this.editorIframeUrl }))
 			// Ctrl/Cmd+S inside the editor: the injected bridge swallows the
 			// keystroke and posts REQUEST_SAVE up for the page to handle.
 			this.frame.onMessage((message) => {
-				if (message.type === 'REQUEST_SAVE') this.$emit('save-requested')
+				if (this.state === 'ready' && message.type === 'REQUEST_SAVE') this.$emit('save-requested')
 			})
 			this.status = t('exelearning', 'Loading editor…')
 			await this.frame.load()
@@ -66,6 +66,7 @@ export default defineComponent({
 
 			this.state = 'ready'
 			this.status = ''
+			this.$emit('project-opened')
 		} catch (error) {
 			this.state = 'error'
 			this.errorMessage = error instanceof Error ? error.message : String(error)
@@ -77,8 +78,8 @@ export default defineComponent({
 	},
 	methods: {
 		t,
-		async save(): Promise<void> {
-			if (!this.frame) {
+		async save(): Promise<boolean> {
+			if (this.state !== 'ready' || !this.frame) {
 				throw new Error(t('exelearning', 'The editor is not ready yet.'))
 			}
 			const saved = await this.frame.requestSave()
@@ -104,6 +105,8 @@ export default defineComponent({
 			if (data && typeof data.name === 'string' && data.name !== this.file.name) {
 				this.$emit('file-renamed', data.name)
 			}
+			// The write succeeded. If the editor stops responding, keep it open.
+			return saved.confirm().catch(() => false)
 		},
 	},
 })

@@ -114,7 +114,7 @@ nobody can cite.
 
 ## What deserves an ADR here
 
-Decisions about the Service Worker scope and the iframe sandbox; the editor
+Decisions about read grants and the iframe sandbox; the editor
 `postMessage` contract; whether `.elpx` packages stay opaque; entry-path
 normalization as the security boundary; the Nextcloud integration surface
 (controllers, preview provider, OCP usage); release packaging and what ships.
