@@ -228,7 +228,7 @@ The WordPress and Omeka S plugins keep the same `AssetResponse` class and test.
 Carry any fix to them.
 
 Copy the host, child, manifest and `verify.mjs` together from the
-[reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/5a3156e9d388f277a70261aeef7b05c5f9afe04f/public/app/common/exe_external_media/dist).
+[reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b/public/app/common/exe_external_media/dist).
 Update the independently reviewed build hash in `Makefile` and run
 `make verify-player`. Keep the wrapper and editor on the same build.
 
@@ -263,7 +263,7 @@ For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ate
 with the pinned player, host save confirmation and Ctrl/Cmd+S routed to Nextcloud, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=5a3156e9d388f277a70261aeef7b05c5f9afe04f
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b
 make check-editor
 ```
 
