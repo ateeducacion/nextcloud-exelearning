@@ -284,26 +284,19 @@ clean-editor:
 # A source or Playground install can omit the editor. If bundled, it must
 # support isolated previews and contain the reviewed copy of the player.
 PLAYER_DIR := js/exe_external_media
-EDITOR_PLAYER_DIR := $(EDITOR_OUTPUT_DIR)/app/common/exe_external_media/dist
+PLAYER_BUILD := 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
 
 .PHONY: verify-player check-editor
 verify-player:
-	@node $(PLAYER_DIR)/verify.mjs $(PLAYER_DIR) --build-hash 797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231
+	@node $(PLAYER_DIR)/verify.mjs $(PLAYER_DIR) --build-hash $(PLAYER_BUILD)
 
 check-editor: verify-player
 	@cmp -s tools/editor.htaccess "$(EDITOR_OUTPUT_DIR)/.htaccess" || { \
 		echo "Missing or outdated Apache rules in the packaged editor." >&2; exit 1; \
 	}
-	@for page in index.html app/preview.html; do \
-		test -s "$(EDITOR_OUTPUT_DIR)/$$page" && test -f "$(EDITOR_OUTPUT_DIR)/$$page" || { \
-			echo "Missing $$page. This editor cannot preview in isolation." >&2; exit 1; \
-		}; \
-	done
-	@for file in exe-external-media.manifest.json exe-external-media-host.min.js exe-external-media-child.min.js; do \
-		cmp -s "$(PLAYER_DIR)/$$file" "$(EDITOR_PLAYER_DIR)/$$file" || { \
-			echo "Editor and viewer must ship the same $$file." >&2; exit 1; \
-		}; \
-	done
+	@node $(PLAYER_DIR)/verify.mjs --editor "$(EDITOR_OUTPUT_DIR)" --build-hash $(PLAYER_BUILD)
+	@cmp $(PLAYER_DIR)/exe-external-media.manifest.json "$(EDITOR_OUTPUT_DIR)/app/common/exe_external_media/dist/exe-external-media.manifest.json"
+	@cmp js/embedding/EmbeddingClient.js "$(EDITOR_OUTPUT_DIR)/app/embedding/EmbeddingClient.js"
 
 # --- Packaging -----------------------------------------------------------
 clean:

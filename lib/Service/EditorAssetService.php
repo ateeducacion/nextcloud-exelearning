@@ -16,7 +16,7 @@ class EditorAssetService {
 	public function isAvailable(): bool {
 		$root = dirname($this->editorIndexPath);
 		$dist = $root . '/app/common/exe_external_media/dist/';
-		foreach ([$this->editorIndexPath, $root . '/app/preview.html'] as $path) {
+		foreach ([$this->editorIndexPath, $root . '/app/preview.html', $root . '/app/embedding/manifest.json'] as $path) {
 			if (!is_file($path) || !is_readable($path) || !filesize($path)) {
 				return false;
 			}

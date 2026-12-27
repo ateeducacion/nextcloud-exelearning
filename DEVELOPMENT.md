@@ -228,7 +228,7 @@ The WordPress and Omeka S plugins keep the same `AssetResponse` class and test.
 Carry any fix to them.
 
 Copy the host, child, manifest and `verify.mjs` together from the
-[reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b/public/app/common/exe_external_media/dist).
+[reviewed eXeLearning media build](https://github.com/ateeducacion/exelearning/tree/423dc8271b57895b552db4c70554ca82e026ba05/public/app/common/exe_external_media/dist).
 Update the independently reviewed build hash in `Makefile` and run
 `make verify-player`. Keep the wrapper and editor on the same build.
 
@@ -258,12 +258,12 @@ Nextcloud still owns permissions, file migration, ETags and writes.
 
 
 A source checkout works without `js/editor/`. To enable editing, use a trusted
-static editor with `app/preview.html` and the matching external media build.
+static editor with `app/preview.html`, the embedding manifest and the matching client and external media build.
 For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ateeducacion/exelearning/pull/55)
 with the pinned player, host save confirmation and Ctrl/Cmd+S routed to Nextcloud, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=423dc8271b57895b552db4c70554ca82e026ba05
 make check-editor
 ```
 

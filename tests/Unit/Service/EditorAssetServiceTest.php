@@ -18,6 +18,8 @@ final class EditorAssetServiceTest extends TestCase {
 
 	protected function tearDown(): void {
 		@unlink($this->dir . '/app/preview.html');
+		@unlink($this->dir . '/app/embedding/manifest.json');
+		@rmdir($this->dir . '/app/embedding');
 		foreach (glob($this->dir . '/app/common/exe_external_media/dist/*') as $file) {
 			unlink($file);
 		}
@@ -58,6 +60,9 @@ final class EditorAssetServiceTest extends TestCase {
 		foreach (['exe-external-media-host.min.js', 'exe-external-media-child.min.js'] as $file) {
 			copy($player . $file, $dist . '/' . $file);
 		}
+		self::assertFalse($service->isAvailable());
+		mkdir($this->dir . '/app/embedding', 0o700);
+		file_put_contents($this->dir . '/app/embedding/manifest.json', '{}');
 		self::assertTrue($service->isAvailable());
 		self::assertSame('<html>editor</html>', $service->readIndexHtml());
 		file_put_contents($dist . '/exe-external-media-child.min.js', 'mismatched');
