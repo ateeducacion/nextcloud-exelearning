@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StaticEditorFrame } from '../../js/embedding/EmbeddingClient.js'
 import { EditorFrame } from '../../src/editor/editor-frame'
 
 let container: HTMLElement
 let frame: EditorFrame
 
-function iframeWindow(): Window {
-	const iframe = container.querySelector('iframe')
+function iframeWindow(host = container): Window {
+	const iframe = host.querySelector('iframe')
 	if (!iframe?.contentWindow) throw new Error('iframe not attached')
 	return iframe.contentWindow
 }
@@ -16,8 +17,8 @@ function fromEditor(data: unknown, source: Window | null = iframeWindow()): void
 }
 
 /** Captures what the page posts into the editor iframe. */
-function spyOnPosts() {
-	return vi.spyOn(iframeWindow(), 'postMessage').mockImplementation(() => undefined)
+function spyOnPosts(host = container) {
+	return vi.spyOn(iframeWindow(host), 'postMessage').mockImplementation(() => undefined)
 }
 
 async function readyFrame(capabilities: string[] = []): Promise<void> {
@@ -50,6 +51,49 @@ afterEach(() => {
 })
 
 describe('EditorFrame', () => {
+	it('keeps the routed editor independent of a static editor on the same origin', async () => {
+		await openedFrame()
+		const host = document.createElement('div')
+		document.body.appendChild(host)
+		const other = new StaticEditorFrame(host)
+		const fetch = vi.spyOn(window, 'fetch').mockResolvedValue(new Response('<html><body></body></html>'))
+		try {
+			await expect(other.load('https://other.invalid/', 'en')).rejects.toThrow('local editor')
+			expect(fetch).not.toHaveBeenCalled()
+			const loading = other.load('/static/index.html', 'en')
+			await vi.waitFor(() => expect(other.iframe.srcdoc).toContain('"basePath":"/static"'))
+			const config = spyOnPosts(host)
+			fromEditor({ type: 'EXELEARNING_READY' }, iframeWindow(host))
+			await loading
+			expect(config).toHaveBeenCalledWith(expect.objectContaining({ type: 'CONFIGURE' }), window.location.origin, [])
+			expect(frame.iframe.srcdoc).toBeFalsy()
+			const posts = spyOnPosts()
+			const saving = frame.requestSave()
+			const { requestId } = posts.mock.calls[0][0] as { requestId: string }
+			fromEditor({ type: 'SAVE_FILE', requestId, bytes: new Uint8Array([9]) }, iframeWindow(host))
+			fromEditor({ type: 'SAVE_FILE', requestId, bytes: new Uint8Array([1]) })
+			expect(new Uint8Array((await saving).bytes)).toEqual(new Uint8Array([1]))
+		} finally {
+			fetch.mockRestore()
+			other.destroy()
+			host.remove()
+		}
+	})
+
+	it('keeps an export separate from Save and rejects a different format', async () => {
+		await openedFrame()
+		const posts = spyOnPosts()
+		const first = frame.requestExport('html5', 'lesson.zip')
+		await expect(frame.requestSave()).rejects.toThrow('not ready')
+		const { requestId } = posts.mock.calls[0][0] as { requestId: string }
+		fromEditor({ type: 'EXPORT_FILE', requestId, format: 'elpx', bytes: new ArrayBuffer(1) })
+		await expect(first).rejects.toThrow('format')
+		const retry = frame.requestExport('html5', 'lesson.zip')
+		const id = (posts.mock.calls[1][0] as { requestId: string }).requestId
+		fromEditor({ type: 'EXPORT_FILE', requestId: id, format: 'html5', bytes: new ArrayBuffer(2) })
+		await expect(retry).resolves.toMatchObject({ filename: 'lesson.zip', bytes: new ArrayBuffer(2) })
+	})
+
 	it('refuses to talk to the editor before it reports ready', async () => {
 		await expect(frame.requestSave()).rejects.toThrow('not ready')
 	})
