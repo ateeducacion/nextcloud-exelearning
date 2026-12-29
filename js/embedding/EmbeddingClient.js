@@ -16,7 +16,7 @@ export function normalizeBytes(value, error = 'The editor returned a save payloa
     return new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice().buffer;
 }
 
-/** Host side of the trusted same-origin editor protocol. The host owns the frame and storage. */
+/** Host side of the trusted editor protocol. The host owns the frame and storage. */
 export class EmbeddingClient {
     #handlers = new Set();
     #pending;
@@ -26,14 +26,20 @@ export class EmbeddingClient {
     #changes = 0;
     #lastSave;
     #messages;
+    #origin;
 
     /**
      * @param {HTMLIFrameElement} iframe
-     * @param {{notReady?: string, frameMissing?: string, noBytes?: string, timeoutMs?: number}} [messages]
+     * @param {{editorOrigin?: string, notReady?: string, frameMissing?: string, noBytes?: string, timeoutMs?: number}} [options]
      */
-    constructor(iframe, messages = {}) {
+    constructor(iframe, options = {}) {
+        const { editorOrigin = window.location.origin } = options;
+        if (!/^https?:\/\//.test(editorOrigin) || new URL(editorOrigin).origin !== editorOrigin) {
+            throw new TypeError('Expected an exact HTTP(S) editor origin.');
+        }
         this.iframe = iframe;
-        this.#messages = messages;
+        this.#origin = editorOrigin;
+        this.#messages = options;
         window.addEventListener('message', this.#receive);
     }
 
@@ -129,7 +135,7 @@ export class EmbeddingClient {
     #post(message, transfer = []) {
         const target = this.iframe?.contentWindow;
         if (!target) throw new Error(this.#messages.frameMissing || 'The editor iframe is not available.');
-        target.postMessage(message, window.location.origin, transfer);
+        target.postMessage(message, this.#origin, transfer);
     }
 
     /** @returns {Promise<EditorMessage>} */
@@ -152,7 +158,7 @@ export class EmbeddingClient {
     }
 
     #receive = ({ origin, source, data }) => {
-        if (!source || source !== this.iframe?.contentWindow || origin !== window.location.origin ||
+        if (!source || source !== this.iframe?.contentWindow || origin !== this.#origin ||
             !isEditorMessage(data)) return;
         if (data.type === 'EXELEARNING_READY' || data.type === 'DOCUMENT_LOAD_ERROR') {
             // A navigation can reuse the same WindowProxy. Replies for the previous document are stale.
