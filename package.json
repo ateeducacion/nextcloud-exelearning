@@ -27,7 +27,7 @@
     "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@nextcloud/browserslist-config": "^3.1.2",
     "@nextcloud/eslint-config": "^9.1.0",
     "@nextcloud/vite-config": "^2.5.4",
@@ -38,11 +38,11 @@
     "@vue/test-utils": "^2.6.0",
     "eslint": "^10.17.0",
     "happy-dom": "^21.0.4",
-    "sass": "^2.1.0",
+    "sass": "^2.3.0",
     "typescript": "^6.0.3",
     "vite": "^7.3.8",
     "vitest": "^5.0.1",
-    "vue-tsc": "^3.4.3"
+    "vue-tsc": "^3.4.4"
   },
   "browserslist": [
     "extends @nextcloud/browserslist-config"
