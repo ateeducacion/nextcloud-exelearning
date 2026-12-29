@@ -263,7 +263,7 @@ For example, to test a local ZIP from [eXeLearning PR 55](https://github.com/ate
 with the pinned player, host save confirmation and Ctrl/Cmd+S routed to Nextcloud, run
 
 ```sh
-EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=d7d78d97f03a555b5cc7aa2d1bc00a68ec42b091
+EDITOR_ZIP_URL=file:///absolute/path/to/exelearning-static.zip make download-editor EXELEARNING_EDITOR_REF=ea82a7de83c22df8a89534af181c92f39fac7eb7
 make check-editor
 ```
 
