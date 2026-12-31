@@ -63,16 +63,23 @@ describe('usesLegacyFilesApi', () => {
 })
 
 describe('registerFileActions', () => {
+	it.each(['32.0.1.2', '33.0.0.16'])('omits editing without a compatible editor on %s', (version) => {
+		setServerVersion(version)
+		registerFileActions(false)
+		const ids = g._nc_fileactions?.map((a) => a.id) ?? v4ActionIds()
+		expect(ids).toEqual(ACTION_IDS.filter(id => id !== 'exelearning-edit'))
+	})
+
 	it('registers into the v3 registry on Nextcloud 32', () => {
 		setServerVersion('32.0.1.2')
-		registerFileActions()
+		registerFileActions(true)
 		expect(g._nc_fileactions?.map((a) => a.id)).toEqual(ACTION_IDS)
 		expect(v4ActionIds()).toEqual([])
 	})
 
 	it('registers into the v4 scope on Nextcloud 33', () => {
 		setServerVersion('33.0.0.16')
-		registerFileActions()
+		registerFileActions(true)
 		expect(v4ActionIds()).toEqual(ACTION_IDS)
 		expect(g._nc_fileactions).toBeUndefined()
 	})
@@ -80,7 +87,7 @@ describe('registerFileActions', () => {
 	// NC 35's Files app is still built on @nextcloud/files@^4.
 	it('registers into the v4 scope on Nextcloud 35', () => {
 		setServerVersion('35.0.2.1')
-		registerFileActions()
+		registerFileActions(true)
 		expect(v4ActionIds()).toEqual(ACTION_IDS)
 		expect(g._nc_fileactions).toBeUndefined()
 	})
@@ -93,12 +100,14 @@ describe('toLegacyFileAction', () => {
 
 	it('maps the positional v3 callbacks onto the v4 context', async () => {
 		setServerVersion('32.0.1.2')
-		registerFileActions()
+		registerFileActions(true)
 		const [viewAction, editAction] = g._nc_fileactions as unknown as ReturnType<typeof toLegacyFileAction>[]
 
 		expect(viewAction.default).toBe('default')
 		expect(viewAction.displayName([elpx] as never, view as never)).toBe('Open eXeLearning preview')
 		expect(viewAction.enabled?.([elpx] as never, view as never)).toBe(true)
+		expect(editAction.enabled?.([{ ...elpx, permissions: 1 }] as never, view as never)).toBe(false)
+		expect(editAction.enabled?.([{ ...elpx, permissions: 3 }] as never, view as never)).toBe(true)
 		expect(viewAction.enabled?.([zip] as never, view as never)).toBe(false)
 		expect(viewAction.iconSvgInline([elpx] as never, view as never)).toContain('<svg')
 

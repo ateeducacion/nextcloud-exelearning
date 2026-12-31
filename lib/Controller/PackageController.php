@@ -17,8 +17,7 @@ use OCP\IRequest;
 use OCP\IUserSession;
 
 /**
- * Serves the raw `.elpx` bytes to the current user's browser. The frontend
- * uses this to download the package, then extracts it in memory with fflate.
+ * The authenticated editor loads the original package here. The viewer reads individual entries.
  */
 class PackageController extends Controller {
 	public function __construct(

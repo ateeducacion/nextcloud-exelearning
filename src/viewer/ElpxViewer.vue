@@ -1,16 +1,34 @@
 <template>
 	<div class="exelearning-viewer">
-		<div ref="frameSlot" class="exelearning-viewer__frame-slot">
-			<div v-if="state === 'loading'" class="exelearning-viewer__loading">
-				<span class="icon-loading" aria-hidden="true" />
-				<p>{{ status || t('exelearning', 'Opening eXeLearning package…') }}</p>
-			</div>
-			<div v-else-if="state === 'legacy'" class="exelearning-viewer__legacy">
+		<div v-if="lapsed" class="exelearning-viewer__lapsed" role="alert">
+			<p>
+				{{ t('exelearning', 'Nextcloud could not keep this preview active. Pages and media may stop loading. Reloading starts the resource from the beginning.') }}
+			</p>
+			<button type="button" class="exelearning-viewer__legacy-action" @click="reload">
+				{{ t('exelearning', 'Reload') }}
+			</button>
+		</div>
+		<div v-else-if="promptRenewal" class="exelearning-viewer__lapsed" role="status">
+			<p>{{ t('exelearning', 'Preview access will expire soon. Continue to keep your current position.') }}</p>
+			<button type="button" class="exelearning-viewer__legacy-action" @click="renew">
+				{{ t('exelearning', 'Continue preview') }}
+			</button>
+		</div>
+		<div class="exelearning-viewer__frame-slot">
+			<iframe v-if="src"
+				ref="frame"
+				class="exelearning-viewer__iframe"
+				:src="src"
+				:title="filename"
+				sandbox="allow-scripts allow-forms allow-downloads"
+				referrerpolicy="no-referrer"
+				allowfullscreen />
+			<div v-else-if="entry === 'legacy'" class="exelearning-viewer__legacy">
 				<h2>{{ t('exelearning', 'Older eXeLearning package') }}</h2>
 				<p>
 					{{ t('exelearning', 'This file was created with an older version of eXeLearning and cannot be previewed directly.') }}
 				</p>
-				<p>
+				<p v-if="canMigrate">
 					{{ t('exelearning', 'Open it in the editor to migrate it — when you save it will be stored as a modern .elpx package.') }}
 				</p>
 				<button v-if="canMigrate"
@@ -20,218 +38,127 @@
 					{{ t('exelearning', 'Open in eXeLearning editor') }}
 				</button>
 				<p v-else class="exelearning-viewer__legacy-readonly">
-					{{ t('exelearning', 'You do not have permission to migrate this file. Ask the owner to open and re-save it in eXeLearning.') }}
+					{{ t('exelearning', 'Open and save the original file in a compatible eXeLearning editor to migrate it.') }}
 				</p>
 			</div>
-			<ViewerError v-else-if="state === 'error'"
-				:title="errorTitle"
-				:message="errorMessage"
-				:detail="errorDetail" />
+			<ViewerError v-else-if="entry === 'playground'"
+				:title="t('exelearning', 'Interactive preview needs a Nextcloud server')"
+				:message="t('exelearning', 'Nextcloud Playground runs in your browser and cannot serve this resource inside an isolated frame. Open the file on a Nextcloud server with the eXeLearning app to play it.')" />
+			<ViewerError v-else
+				:title="t('exelearning', 'This eXeLearning package cannot be opened.')"
+				:message="t('exelearning', 'Check that the archive contains a valid index.html or index.htm and fits the size limits.')" />
 		</div>
 	</div>
 </template>
 
-<script lang="ts">
-import { defineComponent } from 'vue'
+<script lang="ts" setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import axios, { isAxiosError } from '@nextcloud/axios'
 import { translate as t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 
 import ViewerError from './ViewerError.vue'
 
-import { loadElpx } from '../elpx/elpx-loader'
-import { readPackage, ZipReadError } from '../elpx/zip-reader'
-import { validatePackage } from '../elpx/package-validator'
-import { ViewerSession } from '../elpx/viewer-session'
-import { ensureRuntimeWorker, registerSession, unregisterSession, type RuntimeWorker } from '../elpx/service-worker-client'
-import { createPackageIframe, buildSandboxedIframe } from '../elpx/iframe-renderer'
-import { ASSET_PREFIX, buildAssetUrl } from '../elpx/paths'
+const props = defineProps<{
+	entry: string | null
+	grant: string | null
+	grantLifetime: number
+	autoRenew: boolean
+	filename: string
+	canMigrate: boolean
+}>()
+defineEmits<{ 'migrate-in-editor': [] }>()
 
-type State = 'loading' | 'ready' | 'legacy' | 'error'
+const frame = ref<HTMLIFrameElement>()
+const src = computed(() => {
+	if (!props.grant || (props.entry !== 'index.html' && props.entry !== 'index.htm')) return ''
+	return generateUrl('/apps/exelearning/content/{grant}/{entry}?exe-teacher=1', {
+		grant: props.grant,
+		entry: props.entry,
+	})
+})
 
-interface Data {
-	state: State
-	status: string
-	errorTitle: string
-	errorMessage: string
-	errorDetail: string
-	session: ViewerSession | null
-	worker: RuntimeWorker | null
-	iframe: HTMLIFrameElement | null
+interface Player {
+	detach: () => void
 }
 
-export default defineComponent({
-	name: 'ElpxViewer',
-	components: { ViewerError },
-	props: {
-		// File identity, passed by ElpxViewPage.
-		filename: { type: String, default: '' },
-		basename: { type: String, default: '' },
-		source: { type: String, default: '' },
-		mime: { type: String, default: '' },
-		// `fileid` is the canonical Nextcloud file id.
-		fileid: { type: [Number, String], default: undefined },
-		// Whether the current user can write to the file. Drives the
-		// "Open in editor" button on the legacy notice — if the file is
-		// read-only, migrating it would fail at save time anyway.
-		canMigrate: { type: Boolean, default: true },
-	},
-	emits: ['migrate-in-editor'],
-	data(): Data {
-		return {
-			state: 'loading',
-			status: '',
-			errorTitle: '',
-			errorMessage: '',
-			errorDetail: '',
-			session: null,
-			worker: null,
-			iframe: null,
+declare global {
+	interface Window {
+		exeExternalMediaHost: {
+			attach: (element: HTMLIFrameElement, options: { inline: boolean, policy: { strict: boolean } }) => Player
 		}
-	},
-	mounted() {
-		void this.open()
-	},
-	beforeUnmount() {
-		this.teardown()
-	},
-	methods: {
-		t,
-		async open(): Promise<void> {
-			this.state = 'loading'
-			this.status = t('exelearning', 'Downloading package…')
-			try {
-				const fileId = this.fileid !== undefined ? Number(this.fileid) : undefined
-				const loaded = await loadElpx({
-					...(fileId !== undefined && Number.isFinite(fileId) ? { fileId } : {}),
-					...(fileId === undefined && this.filename ? { path: this.filename } : {}),
-				})
+	}
+}
 
-				this.status = t('exelearning', 'Extracting package…')
-				const { entries } = await readPackage(loaded.bytes)
-				const sourceFilename = loaded.filename || this.filename || this.basename || ''
-				const validation = validatePackage(entries, sourceFilename)
-				if (validation.legacy) {
-					// Pre-`.elpx` project. Bail out of the viewer path and let
-					// the parent show the migration prompt — the editor is
-					// the only thing that knows how to upgrade these.
-					this.state = 'legacy'
-					this.status = ''
-					return
-				}
-				if (!validation.valid || validation.shape.indexEntry === null) {
-					throw new Error(validation.error ?? 'The package is missing index.html.')
-				}
+/*
+ * A new URL would reload the frame and lose the learner's progress, so this
+ * page asks for more time for the grant the frame already has.
+ */
+const lapsed = ref(false)
+const promptRenewal = ref(false)
+let renewedAt = Date.now()
+let renewing = false
+let timer: number | undefined
 
-				this.status = t('exelearning', 'Preparing viewer…')
-				const indexEntry = validation.shape.indexEntry
-				const session = ViewerSession.create({
-					entries,
-					indexEntry,
-					filename: loaded.filename || this.filename || this.basename || 'package.elpx',
-				})
+/** Never turn a background tab into a session heartbeat. */
+function checkGrant(): void {
+	if (document.hidden || renewing) return
+	// Timers can be suspended while the computer sleeps.
+	const age = Math.abs(Date.now() - renewedAt) / 1000
+	if (age >= props.grantLifetime) {
+		stopRenewing()
+		lapsed.value = true
+	} else if (!props.autoRenew) {
+		promptRenewal.value = age >= props.grantLifetime * 0.75
+	} else if (age >= props.grantLifetime / 4) {
+		void renew()
+	}
+}
 
-				try {
-					const worker = await ensureRuntimeWorker()
-					await registerSession(worker, session)
-					if (this.$.isUnmounted) {
-						// Closed while loading: teardown already ran without
-						// this session, so release the bytes held by the SW.
-						void unregisterSession(worker, session.id)
-						return
-					}
+/** Extend the current grant without navigating the course. */
+async function renew(): Promise<void> {
+	if (renewing) return
+	renewing = true
+	const now = Date.now()
+	try {
+		const { data } = await axios.post(generateUrl('/apps/exelearning/view/renew'), { grant: props.grant }, { timeout: 30_000 })
+		// A redirect, to a second factor for example, ends in a page with status 200.
+		if (data?.renewed !== true) throw new Error('Not renewed')
+		renewedAt = now
+		promptRenewal.value = false
+	} catch (error) {
+		const status = isAxiosError(error) ? error.response?.status : undefined
+		if (status === 401 || status === 403) {
+			stopRenewing()
+			lapsed.value = true
+		}
+	} finally {
+		renewing = false
+	}
+}
 
-					this.session = session
-					this.worker = worker
-					this.state = 'ready'
-					this.status = ''
-					this.$nextTick(() => this.attachIframe(worker, session))
-				} catch (swError) {
-					// The runtime Service Worker can't be registered — e.g. when
-					// Nextcloud is embedded in another origin that already owns a
-					// controlling Service Worker (the browser fetches the SW
-					// script straight from the network, bypassing it, so the
-					// virtual /apps/exelearning/sw.js route 404s). Fall back to the
-					// server-side AssetController, which streams each entry from the
-					// stored package. Needs the canonical file id.
-					if (fileId === undefined || !Number.isFinite(fileId)) {
-						throw swError
-					}
-					console.warn('[exelearning] Service Worker unavailable; using server-side asset fallback.', swError)
-					this.state = 'ready'
-					this.status = ''
-					this.$nextTick(() => this.attachServerIframe(fileId, indexEntry))
-				}
-			} catch (error) {
-				this.handleError(error)
-			}
-		},
-		attachIframe(worker: RuntimeWorker, session: ViewerSession): void {
-			const slot = this.$refs.frameSlot as HTMLElement | undefined
-			if (!slot) return
-			slot.innerHTML = ''
-			const iframe = createPackageIframe({
-				runtimeBase: worker.runtimeBase,
-				sessionId: session.id,
-				indexEntry: session.indexEntry,
-				title: session.filename,
-			})
-			slot.appendChild(iframe)
-			this.iframe = iframe
-		},
-		attachServerIframe(fileId: number, indexEntry: string): void {
-			const slot = this.$refs.frameSlot as HTMLElement | undefined
-			if (!slot) return
-			slot.innerHTML = ''
-			const iframe = buildSandboxedIframe(
-				buildAssetUrl(generateUrl(ASSET_PREFIX), fileId, indexEntry),
-				this.basename || this.filename || 'package.elpx',
-			)
-			slot.appendChild(iframe)
-			this.iframe = iframe
-		},
-		teardown(): void {
-			this.iframe?.remove()
-			this.iframe = null
-			if (this.worker && this.session) {
-				void unregisterSession(this.worker, this.session.id)
-			}
-			this.session = null
-			this.worker = null
-		},
-		handleError(error: unknown): void {
-			this.state = 'error'
-			if (error instanceof ZipReadError) {
-				this.errorTitle = t('exelearning', 'This eXeLearning package cannot be opened.')
-				this.errorMessage = this.translateZipError(error)
-				this.errorDetail = error.message
-				return
-			}
-			if (error instanceof Error) {
-				this.errorTitle = t('exelearning', 'Failed to open eXeLearning package.')
-				this.errorMessage = error.message
-				this.errorDetail = error.stack ?? ''
-				return
-			}
-			this.errorTitle = t('exelearning', 'Failed to open eXeLearning package.')
-			this.errorMessage = String(error)
-			this.errorDetail = ''
-		},
-		translateZipError(error: ZipReadError): string {
-			switch (error.code) {
-			case 'NOT_A_ZIP':
-				return t('exelearning', 'This file is not a valid ZIP archive.')
-			case 'PACKAGE_TOO_LARGE':
-				return t('exelearning', 'This package is larger than the configured limit.')
-			case 'TOO_MANY_ENTRIES':
-				return t('exelearning', 'This package contains too many entries.')
-			case 'UNSAFE_ENTRY':
-				return t('exelearning', 'This package contains an unsafe entry path.')
-			case 'CORRUPT':
-			default:
-				return t('exelearning', 'The package contents are corrupt or cannot be read.')
-			}
-		},
-	},
+/** Stop asking: the viewer closed or Nextcloud refused. */
+function stopRenewing(): void {
+	window.clearInterval(timer)
+	document.removeEventListener('visibilitychange', checkGrant)
+}
+
+/** Request a fresh grant along with the page. */
+function reload(): void {
+	window.location.reload()
+}
+
+let player: Player | undefined
+onMounted(() => {
+	if (frame.value) {
+		player = window.exeExternalMediaHost.attach(frame.value, { inline: true, policy: { strict: true } })
+		timer = window.setInterval(checkGrant, 30_000)
+		document.addEventListener('visibilitychange', checkGrant)
+	}
+})
+onBeforeUnmount(() => {
+	player?.detach()
+	stopRenewing()
 })
 </script>
 
@@ -243,6 +170,15 @@ export default defineComponent({
 	height: 100%;
 	min-height: 60vh;
 	background: var(--color-main-background, #fff);
+}
+.exelearning-viewer__lapsed {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	padding: 0.5rem 1rem;
+	border-bottom: 1px solid var(--color-border, #ddd);
+	color: var(--color-main-text, #222);
 }
 .exelearning-viewer__frame-slot {
 	flex: 1;
@@ -256,10 +192,6 @@ export default defineComponent({
 	height: 100%;
 	border: 0;
 	background: #fff;
-}
-.exelearning-viewer__loading {
-	margin: auto;
-	text-align: center;
 }
 .exelearning-viewer__legacy {
 	margin: auto;
@@ -293,15 +225,5 @@ export default defineComponent({
 	margin-top: 0.5rem;
 	color: var(--color-text-maxcontrast, #777);
 	font-size: 0.95rem;
-}
-.exelearning-viewer__loading .icon-loading {
-	display: inline-block;
-	width: 32px;
-	height: 32px;
-	margin-bottom: 0.5rem;
-	background-size: contain;
-	background-repeat: no-repeat;
-	background-position: center;
-	background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><circle cx='16' cy='16' r='12' fill='none' stroke='%23999' stroke-width='3' stroke-dasharray='30 60'><animateTransform attributeName='transform' type='rotate' from='0 16 16' to='360 16 16' dur='1s' repeatCount='indefinite'/></circle></svg>");
 }
 </style>

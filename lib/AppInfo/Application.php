@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace OCA\ExeLearning\AppInfo;
 
 use OCA\ExeLearning\Preview\ElpxPreviewProvider;
+use OCA\ExeLearning\Service\EditorAssetService;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCP\AppFramework\Services\IInitialState;
 use OCP\Util;
 
 class Application extends App implements IBootstrap {
@@ -63,7 +65,9 @@ class Application extends App implements IBootstrap {
 		// Register the Files actions as an init script. Init scripts are
 		// emitted by the server in <head>, so they exist before the Files app
 		// collects actions.
-		unset($context);
+		$context->injectFn(static function (IInitialState $state, EditorAssetService $editor): void {
+			$state->provideLazyInitialState('editorAvailable', $editor->isAvailable(...));
+		});
 		Util::addInitScript(self::APP_ID, 'exelearning-main');
 	}
 }

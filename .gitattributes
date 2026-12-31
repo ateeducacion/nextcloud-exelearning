@@ -19,19 +19,14 @@
 
 # --- Dependency directories ---------------------------------------------
 node_modules                export-ignore
-vendor                      export-ignore
+/vendor                     export-ignore
 
-# --- Frontend sources ---------------------------------------------------
-# Compiled into js/ at build time; only src/sw/ is loaded at runtime by
-# SwController.php. `git archive` does not support whitelist rules, so
-# list every src/ subdirectory other than sw/ explicitly.
-src/editor                  export-ignore
-src/elpx                    export-ignore
-src/files                   export-ignore
-src/main.ts                 export-ignore
-src/types                   export-ignore
-src/view                    export-ignore
-src/viewer                  export-ignore
+js/exe_external_media/*     text eol=lf
+js/embedding/*              text eol=lf export-ignore
+
+# Frontend sources are compiled. Keep the two runtime bundles and manifest in js/.
+/src                        export-ignore
+js/exe_external_media/verify.mjs export-ignore
 
 # --- Build configuration & tooling --------------------------------------
 package.json                export-ignore
@@ -59,14 +54,14 @@ coverage                    export-ignore
 .phpunit.result.cache       export-ignore
 
 # --- Build / release outputs --------------------------------------------
-build                       export-ignore
-dist                        export-ignore
-release                     export-ignore
+/build                       export-ignore
+/dist                        export-ignore
+/release                     export-ignore
 *.tar.gz                    export-ignore
 *.zip                       export-ignore
 
 # --- eXeLearning editor source clone ------------------------------------
-exelearning                 export-ignore
+/exelearning                 export-ignore
 .editor-version             export-ignore
 
 # --- Project documentation (kept in the repo only) ----------------------

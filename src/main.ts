@@ -9,6 +9,8 @@
  * intentionally not used.
  */
 
+import { loadState } from '@nextcloud/initial-state'
+
 import { registerFileActions } from './files/actions'
 import { registerNewMenuEntry } from './files/new-menu'
 
@@ -16,8 +18,9 @@ import { registerNewMenuEntry } from './files/new-menu'
  *
  */
 function safeBoot(): void {
+	const editorAvailable = loadState('exelearning', 'editorAvailable', false)
 	try {
-		registerFileActions()
+		registerFileActions(editorAvailable)
 	} catch (error) {
 		// Files action registration can run before @nextcloud/files is ready
 		// in some embeds (e.g. public share pages). Swallow so we never break
@@ -25,6 +28,7 @@ function safeBoot(): void {
 		// eslint-disable-next-line no-console
 		console.warn('[exelearning] file action registration failed:', error)
 	}
+	if (!editorAvailable) return
 	try {
 		registerNewMenuEntry()
 	} catch (error) {

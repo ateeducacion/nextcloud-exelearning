@@ -18,6 +18,7 @@ import {
 	type ActionContext,
 	type ActionContextSingle,
 	DefaultType,
+	Permission,
 	type IFileAction,
 	type Node,
 	registerFileAction,
@@ -100,7 +101,8 @@ const editAction: IFileAction = {
 	id: 'exelearning-edit',
 	displayName: () => t(APP_ID, 'Edit with eXeLearning'),
 	iconSvgInline: () => pencilIconSvgInline(),
-	enabled: ({ nodes }) => nodes.length === 1 && isElpxNode(nodes[0] as Node),
+	enabled: ({ nodes }) => nodes.length === 1 && isElpxNode(nodes[0] as Node)
+		&& Boolean(nodes[0].permissions & Permission.UPDATE),
 	async exec({ nodes }) {
 		const file = nodes[0]
 		const fileId = (file as unknown as NodeShape).fileid ?? file.fileid
@@ -191,10 +193,12 @@ export function toLegacyFileAction(action: IFileAction): LegacyFileAction {
 
 /**
  * Registers the actions through the Files API the running server reads.
+ * @param editorAvailable Whether the bundled editor supports isolated previews.
  */
-export function registerFileActions(): void {
+export function registerFileActions(editorAvailable: boolean): void {
 	const legacy = usesLegacyFilesApi()
 	for (const action of actions) {
+		if (action === editAction && !editorAvailable) continue
 		if (legacy) {
 			registerLegacyFileAction(toLegacyFileAction(action))
 		} else {

@@ -5,7 +5,7 @@ import { createAppConfig } from '@nextcloud/vite-config'
 import type { Plugin } from 'vite'
 
 /**
- * Clear generated frontend assets without deleting the optional static editor.
+ * Clear generated frontend assets without deleting the shared player or optional static editor.
  *
  * @nextcloud/vite-config normally empties js/ before each build, but this app
  * stores the separately downloaded eXeLearning editor in js/editor/. Keep that
@@ -22,9 +22,9 @@ function cleanGeneratedJs(): Plugin {
 			}
 
 			for (const entry of readdirSync(outputDir, { withFileTypes: true })) {
-				if (entry.name === 'editor' || entry.name === '.gitkeep') {
+				if (entry.isDirectory() || entry.name === '.gitkeep') {
 					continue
-			}
+				}
 				rmSync(resolve(outputDir, entry.name), { recursive: true, force: true })
 			}
 		},

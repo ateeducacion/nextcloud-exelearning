@@ -40,8 +40,8 @@ export default [
 			'vue/v-on-event-hyphenation': 'off',
 
 			// `void promise` is the canonical TypeScript way of marking a
-			// fire-and-forget call (lifecycle hooks, Service Worker cleanup
-			// paths, intentionally swallowed catch bindings). Banning it would
+			// fire-and-forget call (lifecycle hooks or intentionally
+			// swallowed catch bindings). Banning it would
 			// force a less explicit alternative.
 			'no-void': 'off',
 		},

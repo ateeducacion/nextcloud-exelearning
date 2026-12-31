@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isEditorMessage, normalizeBytes } from '../../src/editor/editor-messages'
+import { isEditorMessage, normalizeBytes } from '../../js/embedding/EmbeddingClient.js'
 
 describe('isEditorMessage', () => {
 	it('accepts objects with a string type', () => {

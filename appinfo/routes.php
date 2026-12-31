@@ -17,9 +17,9 @@ return [
 		],
 		[
 			'name' => 'asset#fetch',
-			'url' => '/asset/{sessionId}/{path}',
+			'url' => '/content/{grant}/{path}',
 			'verb' => 'GET',
-			'requirements' => ['sessionId' => '\d+', 'path' => '.+'],
+			'requirements' => ['grant' => '[A-Za-z0-9_-]+', 'path' => '.+'],
 		],
 		[
 			'name' => 'thumbnail#byFileId',
@@ -48,9 +48,9 @@ return [
 			'verb' => 'GET',
 		],
 		[
-			'name' => 'sw#index',
-			'url' => '/sw.js',
-			'verb' => 'GET',
+			'name' => 'view#renew',
+			'url' => '/view/renew',
+			'verb' => 'POST',
 		],
 		[
 			'name' => 'template#blank',

@@ -5,17 +5,11 @@ declare(strict_types=1);
 namespace OCA\ExeLearning\Service;
 
 use OCP\Files\File;
+use OCP\IConfig;
+use OCP\ITempManager;
 use RuntimeException;
-use ZipArchive;
 
-/**
- * Minimal PHP-side ZIP entry reader. Used to extract `screenshot.png` for the
- * preview provider and (optionally) by `AssetController` if the Service
- * Worker route is not viable for some deployments.
- *
- * It never parses `content.xml` or other editor-owned assets, and always opens
- * the package read-only.
- */
+/** Inspect the ZIP directory and open named entries without interpreting editor data. */
 class ZipEntryService {
 	public const MAX_ENTRIES = 5000;
 	public const MAX_UNCOMPRESSED_SIZE_BYTES = 500 * 1024 * 1024;
@@ -33,7 +27,17 @@ class ZipEntryService {
 	public function __construct(
 		private readonly int $maxEntries = self::MAX_ENTRIES,
 		private readonly int $maxUncompressedSizeBytes = self::MAX_UNCOMPRESSED_SIZE_BYTES,
+		private readonly ?ITempManager $temp = null,
+		private readonly ?IConfig $config = null,
 	) {
+	}
+
+	/**
+	 * Open a package for the viewer, which reads many entries in separate
+	 * requests. The caller must have checked read access to `$file`.
+	 */
+	public function open(File $file): ?PackageArchive {
+		return PackageArchive::open($file, $this->temp?->getTempBaseDir(), $this->config?->getSystemValueString('instanceid'));
 	}
 
 	/**
@@ -52,32 +56,11 @@ class ZipEntryService {
 			return null;
 		}
 
-		$localPath = $file->getStorage()->getLocalFile($file->getInternalPath());
-		if (!is_string($localPath) || $localPath === '') {
-			return $this->readEntryFromStream($file, $normalized, $maxBytes);
+		$archive = PackageArchive::open($file);
+		if ($archive === null) {
+			return null;
 		}
-
-		$zip = new ZipArchive();
-		if ($zip->open($localPath, ZipArchive::RDONLY) !== true) {
-			// Some virtual storage implementations (notably the php-wasm
-			// Playground filesystem) expose a nominal local path that native
-			// ZipArchive still cannot open. Treat it like any other non-local
-			// storage and retry through the portable File::fopen() path.
-			return $this->readEntryFromStream($file, $normalized, $maxBytes);
-		}
-		try {
-			return $this->extractEntry($zip, $normalized, $maxBytes);
-		} finally {
-			$zip->close();
-		}
-	}
-
-	/**
-	 * Reads one entry from an opened archive. Both the local-path branch and
-	 * the stream fallback go through here so they enforce identical limits
-	 * and agree on returning null for missing entries.
-	 */
-	private function extractEntry(ZipArchive $zip, string $entry, ?int $maxBytes): ?string {
+		$zip = $archive->zip;
 		if ($zip->numFiles > $this->maxEntries) {
 			return null;
 		}
@@ -104,33 +87,41 @@ class ZipEntryService {
 	}
 
 	/**
-	 * Lists entry names (no contents). Useful for validating that a package
-	 * is shaped like an eXeLearning project.
+	 * Validate the directory once, before granting access to this file revision.
+	 * Directory records are never served. No package is extracted to a directory.
 	 *
-	 * @return string[]
+	 * @return 'index.html'|'index.htm'|'legacy'|null
 	 */
-	public function listEntries(File $file): array {
-		$localPath = $file->getStorage()->getLocalFile($file->getInternalPath());
-		if ($localPath === false || $localPath === null) {
-			return [];
+	public function viewerEntry(File $file): ?string {
+		$archive = $this->open($file);
+		if ($archive === null || $archive->zip->numFiles > $this->maxEntries) {
+			return null;
 		}
-		$zip = new ZipArchive();
-		if ($zip->open($localPath, ZipArchive::RDONLY) !== true) {
-			return [];
-		}
-		$entries = [];
-		try {
-			$count = min($zip->numFiles, $this->maxEntries);
-			for ($i = 0; $i < $count; $i++) {
-				$name = $zip->getNameIndex($i);
-				if (is_string($name)) {
-					$entries[] = $name;
-				}
+		$seen = [];
+		$total = 0;
+		$legacy = str_ends_with(strtolower($file->getName()), '.elp');
+		for ($i = 0; $i < $archive->zip->numFiles; $i++) {
+			$stat = $archive->zip->statIndex($i);
+			if ($stat === false || $stat['size'] < 0 || $stat['size'] > $this->maxUncompressedSizeBytes - $total) {
+				return null;
 			}
-		} finally {
-			$zip->close();
+			$total += $stat['size'];
+			$name = $stat['name'];
+			$isDirectory = str_ends_with($name, '/');
+			if ($this->normalizeEntry($isDirectory ? substr($name, 0, -1) : $name) === null || isset($seen[$name])) {
+				return null;
+			}
+			$seen[$name] = true;
+			if (!$isDirectory && preg_match('/^contentv[0-9]+(?:\.|$)/', $name)) {
+				$legacy = true;
+			}
 		}
-		return $entries;
+		foreach (['index.html', 'index.htm'] as $entry) {
+			if (isset($seen[$entry])) {
+				return $entry;
+			}
+		}
+		return $legacy ? 'legacy' : null;
 	}
 
 	/**
@@ -148,11 +139,7 @@ class ZipEntryService {
 	 * verbatim, so resolving `a/b/../c` into `a/c` would serve a *different*
 	 * entry than the one that was asked for.
 	 *
-	 * `normalizeEntryPath` in `src/elpx/paths.ts` and its inline mirror in
-	 * `src/sw/exelearning-sw.js` implement exactly this rule. All three are
-	 * tested against the shared table in
-	 * `tests/fixtures/entry-path-vectors.json`; see
-	 * `docs/architecture/adr/ADR-96-01-validate-entry-paths-instead-of-rewriting-them.md`.
+	 * The canonical-path vectors are in tests/fixtures/entry-path-vectors.json.
 	 */
 	public function normalizeEntry(string $entry): ?string {
 		if ($entry === '' || str_contains($entry, "\0") || str_contains($entry, '\\')) {
@@ -164,40 +151,5 @@ class ZipEntryService {
 			}
 		}
 		return $entry;
-	}
-
-	/**
-	 * Fallback for storages that cannot expose a local file (object storage,
-	 * external mounts). Copies the package to a temp file first.
-	 */
-	private function readEntryFromStream(File $file, string $entry, ?int $maxBytes): ?string {
-		$tmp = tempnam(sys_get_temp_dir(), 'elpx_');
-		if ($tmp === false) {
-			return null;
-		}
-		try {
-			$source = $file->fopen('rb');
-			$dest = fopen($tmp, 'wb');
-			if (!is_resource($source) || !is_resource($dest)) {
-				return null;
-			}
-			try {
-				stream_copy_to_stream($source, $dest);
-			} finally {
-				is_resource($source) && fclose($source);
-				is_resource($dest) && fclose($dest);
-			}
-			$zip = new ZipArchive();
-			if ($zip->open($tmp, ZipArchive::RDONLY) !== true) {
-				return null;
-			}
-			try {
-				return $this->extractEntry($zip, $entry, $maxBytes);
-			} finally {
-				$zip->close();
-			}
-		} finally {
-			@unlink($tmp);
-		}
 	}
 }

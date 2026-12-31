@@ -11,172 +11,32 @@
  * own, no cascaded restrictions.
  */
 
-import {
-	isEditorMessage,
-	normalizeBytes,
-	type EditorMessage,
-	type OpenFileRequestData,
-	type SaveFileResponse,
-} from './editor-messages'
+import { EmbeddingClient } from '../../js/embedding/EmbeddingClient.js'
 
-type MessageHandler = (message: EditorMessage) => void
+export class EditorFrame extends EmbeddingClient {
 
-export interface EditorFrameOptions {
-	editorIframeUrl: string
-}
-
-export interface OpenFileOptions {
-	bytes: ArrayBuffer
-	filename: string
-}
-
-export interface SavedFile {
-	bytes: ArrayBuffer
-	filename?: string
-}
-
-export class EditorFrame {
-
-	private readonly iframe: HTMLIFrameElement
-	private readonly handlers = new Set<MessageHandler>()
-	private readonly options: EditorFrameOptions
-	private requestCounter = 0
-	private ready = false
-
-	constructor(container: HTMLElement, options: EditorFrameOptions) {
-		this.options = options
-		this.iframe = document.createElement('iframe')
-		this.iframe.className = 'exelearning-editor__frame'
-		this.iframe.title = 'eXeLearning editor'
-		this.iframe.setAttribute('allow', 'clipboard-read; clipboard-write')
-		this.iframe.style.width = '100%'
-		this.iframe.style.height = '100%'
-		this.iframe.style.border = '0'
-		container.replaceChildren(this.iframe)
-		window.addEventListener('message', this.handleMessage)
+	constructor(container: HTMLElement, private readonly options: { editorIframeUrl: string }) {
+		const iframe = document.createElement('iframe')
+		super(iframe)
+		iframe.className = 'exelearning-editor__frame'
+		iframe.title = 'eXeLearning editor'
+		iframe.setAttribute('allow', 'clipboard-read; clipboard-write')
+		iframe.style.width = '100%'
+		iframe.style.height = '100%'
+		iframe.style.border = '0'
+		container.replaceChildren(iframe)
 	}
 
 	async load(): Promise<void> {
-		const ready = this.waitForType('EXELEARNING_READY', 60_000)
+		// The PHP route initializes the blank document after the first handshake.
+		const ready = this.ready('DOCUMENT_LOADED')
 		this.iframe.src = this.options.editorIframeUrl
 		await ready
-		this.ready = true
 	}
 
-	async openFile(file: OpenFileOptions): Promise<void> {
-		this.ensureReady()
-		const requestId = this.nextRequestId('open')
-		const success = this.waitForReply(['OPEN_FILE_SUCCESS'], ['OPEN_FILE_ERROR'], requestId, 60_000)
-		this.post(
-			{
-				type: 'OPEN_FILE',
-				requestId,
-				data: { bytes: file.bytes, filename: file.filename } satisfies OpenFileRequestData,
-			},
-			[file.bytes],
-		)
-		await success
-	}
-
-	async requestSave(): Promise<SavedFile> {
-		this.ensureReady()
-		const requestId = this.nextRequestId('save')
-		const reply = this.waitForReply(['SAVE_FILE'], ['REQUEST_SAVE_ERROR'], requestId, 60_000)
-		this.post({ type: 'REQUEST_SAVE', requestId })
-		const message = (await reply) as unknown as SaveFileResponse
-		const result: SavedFile = { bytes: normalizeBytes(message.bytes) }
-		if (typeof message.filename === 'string') {
-			result.filename = message.filename
-		}
-		return result
-	}
-
-	onMessage(handler: MessageHandler): () => void {
-		this.handlers.add(handler)
-		return () => {
-			this.handlers.delete(handler)
-		}
-	}
-
-	destroy(): void {
-		window.removeEventListener('message', this.handleMessage)
-		this.handlers.clear()
-		this.iframe.remove()
-	}
-
-	private ensureReady(): void {
-		if (!this.ready) {
-			throw new Error('The eXeLearning editor is not ready yet.')
-		}
-	}
-
-	private nextRequestId(prefix: string): string {
-		this.requestCounter += 1
-		return `nextcloud-exelearning-${prefix}-${this.requestCounter}`
-	}
-
-	private post(message: EditorMessage, transfer: Transferable[] = []): void {
-		const target = this.iframe.contentWindow
-		if (!target) {
-			throw new Error('The editor iframe is not available.')
-		}
-		// The iframe is same-origin; '*' is still safe and matches the
-		// upstream EmbeddingBridge examples.
-		target.postMessage(message, '*', transfer)
-	}
-
-	private waitForType(type: string, timeoutMs: number): Promise<EditorMessage> {
-		return new Promise((resolve, reject) => {
-			const timeout = window.setTimeout(() => {
-				unsubscribe()
-				reject(new Error(`Timed out waiting for ${type} from the eXeLearning editor.`))
-			}, timeoutMs)
-			const unsubscribe = this.onMessage((message) => {
-				if (message.type === type) {
-					window.clearTimeout(timeout)
-					unsubscribe()
-					resolve(message)
-				}
-			})
-		})
-	}
-
-	private waitForReply(
-		successTypes: readonly string[],
-		errorTypes: readonly string[],
-		requestId: string,
-		timeoutMs: number,
-	): Promise<EditorMessage> {
-		return new Promise((resolve, reject) => {
-			const timeout = window.setTimeout(() => {
-				unsubscribe()
-				reject(new Error(`Timed out waiting for the eXeLearning editor to respond to ${requestId}.`))
-			}, timeoutMs)
-			const unsubscribe = this.onMessage((message) => {
-				if (message.requestId !== requestId) return
-				if (successTypes.includes(message.type)) {
-					window.clearTimeout(timeout)
-					unsubscribe()
-					resolve(message)
-					return
-				}
-				if (errorTypes.includes(message.type)) {
-					window.clearTimeout(timeout)
-					unsubscribe()
-					const errorMessage = typeof message.error === 'string' ? message.error : message.type
-					reject(new Error(`The eXeLearning editor reported an error: ${errorMessage}`))
-				}
-			})
-		})
-	}
-
-	private readonly handleMessage = (event: MessageEvent<unknown>): void => {
-		if (event.source !== this.iframe.contentWindow || !isEditorMessage(event.data)) {
-			return
-		}
-		for (const handler of this.handlers) {
-			handler(event.data)
-		}
+	override destroy(): void {
+		this.iframe?.remove()
+		super.destroy()
 	}
 
 }

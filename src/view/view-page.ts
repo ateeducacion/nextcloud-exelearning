@@ -2,16 +2,7 @@ import { createApp } from 'vue'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 
-import ElpxViewPage from './ElpxViewPage.vue'
-
-interface InitialFile {
-	id: number
-	name: string
-	path: string
-	mtime: number
-	etag: string
-	writable: boolean
-}
+import ElpxViewPage, { type InitialFile } from './ElpxViewPage.vue'
 
 /**
  * Wraps `loadState` so a missing or malformed initial-state entry falls

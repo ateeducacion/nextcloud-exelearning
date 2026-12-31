@@ -1,7 +1,7 @@
 ---
 id: ADR-165-01
 title: "Let only the editor's preview worker register inside the embedded editor"
-status: Proposed
+status: Superseded
 date: 2026-12-01
 tracking_issue: 165
 deciders:
@@ -13,7 +13,7 @@ related:
   changes: []
   adrs: []
 supersedes: []
-superseded_by: []
+superseded_by: [ADR-1-01]
 ai_assistance:
   tool: "Claude Code"
   model: "claude-opus-5-5"

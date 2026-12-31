@@ -61,15 +61,8 @@ class ElpxPackageService {
 		if (!$this->permissions->isReadable($node)) {
 			throw new NotPermittedException('No read permission');
 		}
-		// We intentionally do NOT gate on `isElpxFile()` here. That check
-		// is still used by `ElpxPreviewProvider` (so plain ZIPs do not
-		// inherit our preview), but the viewer / editor flow should
-		// also accept files the user explicitly opened via the
-		// "Open as eXeLearning" kebab on a plain `.zip`. The downstream
-		// validator (`src/elpx/package-validator.ts`) still surfaces a
-		// clean error for archives that are not actually eXeLearning
-		// projects, and the user's auth + ownership are already
-		// guaranteed by `getById()` resolving to a node they can read.
+		// Files also offers "Open as eXeLearning" for renamed ZIPs. The viewer
+		// checks the archive before delegating read access to any entry.
 		if (!$this->permissions->isWithinSizeLimit($node)) {
 			throw new NotPermittedException('Package too large');
 		}

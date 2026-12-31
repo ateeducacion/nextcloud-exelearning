@@ -116,7 +116,7 @@ jobs:
           jq --arg url "$asset" '(.steps[] | select(.step == "installApp")).url = $url' blueprint.json > blueprint.pr.json
           # Sample fixtures are referenced from raw main; point them at this PR's
           # commit so the preview reflects fixtures added/changed on the branch.
-          sed -i "s#/nextcloud-exelearning/main/tests/fixtures#/nextcloud-exelearning/${{ github.event.pull_request.head.sha }}/tests/fixtures#g" blueprint.pr.json
+          sed -i "s#/exelearning/nextcloud-exelearning/main/tests/fixtures#/$GITHUB_REPOSITORY/$(git rev-parse HEAD)/tests/fixtures#g" blueprint.pr.json
           b64=$(base64 -w0 blueprint.pr.json | tr '+/' '-_' | tr -d '=')
           echo "url=${PLAYGROUND_URL}?blueprint=${b64}" >> "$GITHUB_OUTPUT"
 
@@ -140,10 +140,10 @@ jobs:
               '',
               "A fresh Nextcloud boots in your browser with this branch's " +
                 '`exelearning` app installed and enabled (log in as `admin` / `admin`). ' +
-                'Two sample `.elpx` are seeded under `exelearning-samples/` in Files — ' +
-                'click one to open the viewer.',
+                'Check file actions with the samples under `exelearning-samples/`. ' +
+                'Interactive preview requires a Nextcloud server because opaque frames bypass the virtual server.',
               '',
-              `eXeLearning editor: \`${editor}\` (overlaid at boot from the upstream release).`,
+              `eXeLearning editor: \`${editor}\` (editing requires a compatible isolated preview).`,
             ].join('\n');
             const { owner, repo } = context.repo;
             const issue_number = context.payload.pull_request.number;
